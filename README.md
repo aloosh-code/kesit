@@ -14,7 +14,7 @@ Bilgisayardaki Spotify uygulaması için bir [Spicetify](https://spicetify.app) 
 - **Atlanacak yerler:** Kesitin içinde duymak istemediğin yerleri seç, örneğin uzun bir konuşma. İlerleme çubuğunda kırmızı görünür.
 - **Kesit bitince:** Sonraki şarkıya geç ya da başa dönüp tekrar çal.
 - **Arka plan:** Düz renk, çalan şarkının kapağı ya da kendi resmin. Koyuluk ve bulanıklık ayarlanır.
-- **Noel teması:** Profil fotoğrafına şapka, alt çubuğa ışıklar, ekrana kar. Seçim yapmazsan sadece aralık ayında açılır.
+- **Noel teması:** Karlı bir orman, profil fotoğrafına şapka ve alt çubuğa ışıklar. Işıklar şarkı ilerledikçe yanar, kestiğin ve atladığın yerlerde sönük kalır. Seçim yapmazsan sadece aralık ayında açılır.
 - **Önizleme:** Kesitin başını ve son 3 saniyesini kaydetmeden dinle.
 - **İki dil:** Türkçe ve İngilizce. Spotify'ın dilini izler, istersen menüden seçersin.
 - **Yedek:** Kesitlerini bir dosyaya kaydet, başka bir bilgisayarda geri yükle.
@@ -49,6 +49,7 @@ Spicetify, Spotify uygulamasını değiştirir. Spotify'ın kullanım kuralları
 | `src/store.js` | Kesitleri ve ayarları saklar, kesitleri yedekler, bozuk veriyi ayıklar |
 | `src/background.js` | Ayarlardan arka plan CSS'i üretir |
 | `src/christmas.js` | Noel teması |
+| `src/scene.js` | Noel temasının orman resmini çizer |
 | `src/marker.js` | Kesiti ve atlanacak yerleri Spotify'ın ilerleme çubuğunda gösterir |
 | `src/i18n.js` | Türkçe ve İngilizce metinler |
 | `src/ui.js` | Menü |

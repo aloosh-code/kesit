@@ -14,7 +14,7 @@ A [Spicetify](https://spicetify.app) extension for the Spotify desktop app. Play
 - **Parts to skip:** Choose parts inside the section you don't want to hear, like a long talking bit. They show in red on the progress bar.
 - **When the section ends:** Play the next song, or go back and repeat the section.
 - **Background:** A solid color, the cover of the current song, or your own picture, with adjustable darkness and blur.
-- **Christmas theme:** A hat on your profile picture, lights on the playback bar, and snow. If you never touch the setting, it turns on only in December.
+- **Christmas theme:** A snowy forest, a hat on your profile picture, and lights on the playback bar. The lights turn on as the song plays and stay off for the parts you cut or skip. If you never touch the setting, it turns on only in December.
 - **Preview:** Hear the start and the last 3 seconds of a section before you save it.
 - **Two languages:** Turkish and English. It follows Spotify's language, or you can choose one in the menu.
 - **Backup:** Save your sections to a file and load them on another computer.
@@ -49,6 +49,7 @@ Spicetify modifies the Spotify app. Spotify's terms may not allow this, so use i
 | `src/store.js` | Saves sections and settings, backs up sections, and drops damaged data |
 | `src/background.js` | Turns the settings into background CSS |
 | `src/christmas.js` | Christmas theme |
+| `src/scene.js` | Draws the forest for the Christmas theme |
 | `src/marker.js` | Shows the section and skipped parts on Spotify's progress bar |
 | `src/i18n.js` | Turkish and English text |
 | `src/ui.js` | Menu |

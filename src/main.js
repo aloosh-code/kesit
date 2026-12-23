@@ -1,6 +1,6 @@
 // Giriş noktası: kesme mantığını, depoyu ve menüyü Spicetify'a bağlar.
 import { applyBackground, coverUrl } from "./background.js";
-import { applyChristmas } from "./christmas.js";
+import { applyChristmas, updateLights } from "./christmas.js";
 import { pickLanguage, setLanguage, t } from "./i18n.js";
 import { showMarker } from "./marker.js";
 import { followPlayback, playedRange, resumePlayback, seekingTo, startPlayback, step, validateSegment } from "./segment.js";
@@ -40,6 +40,7 @@ function start() {
     const track = getTrack();
     const segment = track && store.getSettings().enabled ? store.getSegment(track.uri) : null;
     showMarker(segment, track?.duration);
+    updateLights(segment, track?.duration, Player.getProgress());
   }
 
   // Spotify çubukları yeniden oluşturursa eklediğimiz parçalar silinir, geri koy.

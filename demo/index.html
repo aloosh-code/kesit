@@ -25,8 +25,9 @@
   #tracks button { padding: 12px 16px; text-align: left; border: 0; border-radius: 6px; background: transparent; }
   #tracks button:hover { background: #ffffff1a; }
   #tracks button[aria-current="true"] { background: #ffffff26; font-weight: 600; }
-  .Root__now-playing-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 16px; }
-  #cover { width: 56px; height: 56px; border-radius: 4px; }
+  .Root__now-playing-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 20px 16px 12px; }
+  .main-coverSlotCollapsed-container { position: relative; }
+  #cover { display: block; width: 56px; height: 56px; border-radius: 4px; }
   .song { min-width: 140px; }
   .song span { display: block; }
   #artist, #time { color: var(--text-subdued, #b3b3b3); }
@@ -63,7 +64,7 @@
     <p data-testid="bpm-key-metadata">120 BPM <span class="key">8A</span></p>
   </div>
   <div class="Root__now-playing-bar">
-    <img id="cover" alt="">
+    <div class="main-coverSlotCollapsed-container"><img id="cover" alt=""></div>
     <div class="song"><span id="title"></span><span id="artist"></span></div>
     <div class="controls"><button id="previous" data-en="Previous">Önceki</button> <button id="play"></button> <button id="next" data-en="Next">Sonraki</button></div>
     <div class="bar" data-testid="playback-progressbar">

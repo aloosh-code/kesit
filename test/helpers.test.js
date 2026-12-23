@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { backgroundCss, coverUrl } from "../src/background.js";
-import { isChristmasOn, makeSnowflake } from "../src/christmas.js";
+import { isChristmasOn, lightStates, makeSnowflake } from "../src/christmas.js";
 import { markerPosition, skipPositions } from "../src/marker.js";
 import { cleanSettings, createStore, DEFAULT_SETTINGS, MIN_DIM } from "../src/store.js";
 import { formatTime, parseTime } from "../src/time.js";
@@ -85,9 +85,9 @@ test("Noel teması seçilmediyse sadece aralıkta açık", () => {
 });
 
 test("Noel gecesi, sadece başka arka plan seçilmediyse gelir", () => {
-  assert.match(backgroundCss(DEFAULT_SETTINGS, "", true), /radial-gradient\(circle at 15%/);
+  assert.match(backgroundCss(DEFAULT_SETTINGS, "", true), /url\("data:image\/svg\+xml,/);
   const color = backgroundCss({ ...DEFAULT_SETTINGS, background: "color" }, "", true);
-  assert.doesNotMatch(color, /circle at 15%/);
+  assert.doesNotMatch(color, /data:image/);
 });
 
 test("koyuluk okunmayacak kadar düşürülemez", () => {
@@ -182,4 +182,19 @@ test("kayıtlı kesit sayısını bilir", () => {
   assert.equal(store.countSegments(), 0);
   store.setSegment("a", { start: 0, end: 9000, after: "next" });
   assert.equal(store.countSegments(), 1);
+});
+
+test("ışıklar şarkı ilerledikçe yanar", () => {
+  assert.deepEqual(lightStates(4, null, 100, 0), ["wait", "wait", "wait", "wait"]);
+  assert.deepEqual(lightStates(4, null, 100, 60), ["lit", "lit", "wait", "wait"]);
+  assert.deepEqual(lightStates(4, null, 100, 100), ["lit", "lit", "lit", "lit"]);
+});
+
+test("kesilen ve atlanan yerlerin ışıkları sönük kalır", () => {
+  const segment = { start: 200, end: 900, skips: [{ start: 400, end: 600 }] };
+  assert.deepEqual(lightStates(10, segment, 1000, 700), ["off", "off", "lit", "lit", "off", "off", "lit", "wait", "wait", "off"]);
+});
+
+test("şarkı yokken ışıklar bekler", () => {
+  assert.deepEqual(lightStates(2, null, undefined, undefined), ["wait", "wait"]);
 });

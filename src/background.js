@@ -1,8 +1,8 @@
 // Ayarlardan arka plan CSS'i üretir.
 import { isChristmasOn } from "./christmas.js";
+import { winterScene } from "./scene.js";
 
-const CHRISTMAS_NIGHT =
-  "radial-gradient(circle at 15% 0%, #8f1d22, transparent 55%), radial-gradient(circle at 90% 100%, #1a6b3a, transparent 60%), #0c1f17";
+const CHRISTMAS_NIGHT = `#0a1420 url("${winterScene()}") center bottom / cover no-repeat`;
 
 // Zil, süre ve ses gibi soluk yazılar bu çubuklarda durur, hep okunur kalmalı.
 const MIN_BAR_DIM = 60;
