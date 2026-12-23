@@ -1,9 +1,9 @@
 [
   {
-    "name": "Kesit",
+    "name": "SongSnip",
     "description": "Play only the part of a song you want, skip the parts you don't, and change the background. English and Turkish.",
     "preview": "docs/preview.png",
-    "main": "dist/kesit.js",
+    "main": "dist/songsnip.js",
     "readme": "README.en.md",
     "authors": [{ "name": "aloosh-code", "url": "https://github.com/aloosh-code" }],
     "tags": ["loop", "skip", "trim", "background", "christmas"]

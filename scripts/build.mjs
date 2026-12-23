@@ -3,7 +3,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const ORDER = ["i18n", "time", "segment", "store", "scene", "christmas", "background", "marker", "ui", "main"];
-const OUTPUT = new URL("../dist/kesit.js", import.meta.url);
+const OUTPUT = new URL("../dist/songsnip.js", import.meta.url);
 
 const parts = await Promise.all(
   ORDER.map(async (name) => {
@@ -16,7 +16,7 @@ const parts = await Promise.all(
   }),
 );
 
-const bundle = `// Kesit - Spicetify eklentisi. Bu dosya üretilmiştir, src/ klasörünü düzenle.
+const bundle = `// SongSnip - Spicetify eklentisi. Bu dosya üretilmiştir, src/ klasörünü düzenle.
 (() => {
 "use strict";
 
@@ -27,12 +27,12 @@ ${parts.join("\n")}
 if (process.argv.includes("--check")) {
   const current = (await readFile(OUTPUT, "utf8")).replace(/\r\n/g, "\n");
   if (current !== bundle) {
-    console.error("dist/kesit.js güncel değil. Çalıştır: npm run build");
+    console.error("dist/songsnip.js güncel değil. Çalıştır: npm run build");
     process.exit(1);
   }
-  console.log("dist/kesit.js güncel.");
+  console.log("dist/songsnip.js güncel.");
 } else {
   await mkdir(new URL(".", OUTPUT), { recursive: true });
   await writeFile(OUTPUT, bundle);
-  console.log(`dist/kesit.js yazıldı (${(bundle.length / 1024).toFixed(1)} KB).`);
+  console.log(`dist/songsnip.js yazıldı (${(bundle.length / 1024).toFixed(1)} KB).`);
 }

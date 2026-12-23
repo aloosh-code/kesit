@@ -1,6 +1,7 @@
 // Kesitleri ve ayarları tarayıcı deposunda saklar. Hiçbir veri dışarı gitmez.
 import { cleanSkips } from "./segment.js";
 
+// Eklentinin eski adı Kesit. Anahtarlar değişirse kullanıcıların kayıtları kaybolur.
 const SEGMENTS_KEY = "kesit:segments";
 const SETTINGS_KEY = "kesit:settings";
 
@@ -83,7 +84,7 @@ export function createStore(storage) {
 
   // Yedekte ayarlar yok, sadece kesitler var. app alanı başka dosyaları ayırt eder.
   function exportBackup() {
-    return JSON.stringify({ app: "kesit", version: 1, segments }, null, 2);
+    return JSON.stringify({ app: "songsnip", version: 1, segments }, null, 2);
   }
 
   // Dosyadaki kesitleri ekler. Aynı şarkıda dosyadaki kazanır, diğerleri kalır.
@@ -94,7 +95,7 @@ export function createStore(storage) {
     } catch {
       return { error: "badBackup" };
     }
-    const incoming = backup?.app === "kesit" ? cleanSegments(backup.segments) : {};
+    const incoming = ["songsnip", "kesit"].includes(backup?.app) ? cleanSegments(backup.segments) : {};
     const count = Object.keys(incoming).length;
     if (count === 0) return { error: "badBackup" };
     return commitSegments({ ...segments, ...incoming }) ? { count } : { error: "storageFull" };

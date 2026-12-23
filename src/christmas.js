@@ -27,37 +27,37 @@ const SNOW_CAP = svgUrl(
 
 const CHRISTMAS_CSS = `
 [data-testid="user-widget-link"] { position: relative; overflow: visible !important; }
-#kesit-hat { position: absolute; top: -8px; left: 6px; z-index: 1; line-height: 0; pointer-events: none; }
-#kesit-hat svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)); }
+#songsnip-hat { position: absolute; top: -8px; left: 6px; z-index: 1; line-height: 0; pointer-events: none; }
+#songsnip-hat svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)); }
 .Root__now-playing-bar { position: relative; }
-#kesit-lights {
+#songsnip-lights {
   position: absolute; inset: 0 0 auto; height: 8px; display: flex; pointer-events: none;
   background: ${WIRE} 0 0 / ${200 / LIGHTS}% 100% repeat-x;
 }
-#kesit-lights i {
+#songsnip-lights i {
   position: relative; flex: 1; height: 14px; color: var(--light); opacity: 0.4; transition: opacity 0.4s;
 }
-#kesit-lights i::before, #kesit-lights i::after { content: ""; position: absolute; left: 50%; translate: -50%; }
-#kesit-lights i::before { top: 2px; width: 4px; height: 4px; border-radius: 1px; background: #2b3b3d; }
-#kesit-lights i::after { top: 5px; width: 7px; height: 9px; border-radius: 50%; background: currentColor; }
-#kesit-lights i[data-state="lit"] { opacity: 1; }
-#kesit-lights i[data-state="lit"]::after { box-shadow: 0 1px 8px 1px currentColor; }
-#kesit-lights i[data-state="off"] { opacity: 1; color: #34474a; }
-html #kesit-marker { background: #ffc46b; }
-html #kesit-marker::before, html #kesit-marker::after { background: #ffc46b; }
+#songsnip-lights i::before, #songsnip-lights i::after { content: ""; position: absolute; left: 50%; translate: -50%; }
+#songsnip-lights i::before { top: 2px; width: 4px; height: 4px; border-radius: 1px; background: #2b3b3d; }
+#songsnip-lights i::after { top: 5px; width: 7px; height: 9px; border-radius: 50%; background: currentColor; }
+#songsnip-lights i[data-state="lit"] { opacity: 1; }
+#songsnip-lights i[data-state="lit"]::after { box-shadow: 0 1px 8px 1px currentColor; }
+#songsnip-lights i[data-state="off"] { opacity: 1; color: #34474a; }
+html #songsnip-marker { background: #ffc46b; }
+html #songsnip-marker::before, html #songsnip-marker::after { background: #ffc46b; }
 .main-coverSlotCollapsed-container::after {
   content: ""; position: absolute; top: -11%; left: -2%; width: 104%; aspect-ratio: 4; pointer-events: none;
   background: ${SNOW_CAP} center / contain no-repeat;
 }
-#kesit-snow { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
-#kesit-snow i {
+#songsnip-snow { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
+#songsnip-snow i {
   position: absolute; top: -10px; border-radius: 50%; background: #fff;
-  animation: kesit-fall linear infinite;
+  animation: songsnip-fall linear infinite;
 }
-@keyframes kesit-fall { to { transform: translate(var(--drift), calc(100vh + 20px)); } }
+@keyframes songsnip-fall { to { transform: translate(var(--drift), calc(100vh + 20px)); } }
 @media (prefers-reduced-motion: reduce) {
-  #kesit-snow { display: none; }
-  #kesit-lights i { transition: none; }
+  #songsnip-snow { display: none; }
+  #songsnip-lights i { transition: none; }
 }
 `;
 
@@ -92,7 +92,7 @@ export function lightStates(count, segment, duration, position) {
 }
 
 export function updateLights(segment, duration, position) {
-  const lights = document.getElementById("kesit-lights");
+  const lights = document.getElementById("songsnip-lights");
   if (!lights) return;
   lightStates(LIGHTS, segment, duration, position).forEach((state, i) => {
     const light = lights.children[i];
@@ -102,7 +102,7 @@ export function updateLights(segment, duration, position) {
 
 function buildLights() {
   const lights = document.createElement("div");
-  lights.id = "kesit-lights";
+  lights.id = "songsnip-lights";
   lights.setAttribute("aria-hidden", "true");
   for (let i = 0; i < LIGHTS; i++) {
     const light = document.createElement("i");
@@ -114,7 +114,7 @@ function buildLights() {
 
 function buildSnow() {
   const snow = document.createElement("div");
-  snow.id = "kesit-snow";
+  snow.id = "songsnip-snow";
   for (let i = 0; i < SNOWFLAKES; i++) {
     const flake = makeSnowflake();
     const node = document.createElement("i");
@@ -129,10 +129,10 @@ function buildSnow() {
 // Tekrar tekrar çağrılabilir: eksik parçayı ekler, fazlayı kaldırır.
 export function applyChristmas(settings) {
   const on = isChristmasOn(settings);
-  const style = document.getElementById("kesit-christmas-style");
-  const snow = document.getElementById("kesit-snow");
-  const lights = document.getElementById("kesit-lights");
-  let hat = document.getElementById("kesit-hat");
+  const style = document.getElementById("songsnip-christmas-style");
+  const snow = document.getElementById("songsnip-snow");
+  const lights = document.getElementById("songsnip-lights");
+  let hat = document.getElementById("songsnip-hat");
 
   if (!on) {
     style?.remove();
@@ -144,7 +144,7 @@ export function applyChristmas(settings) {
 
   if (!style) {
     const node = document.createElement("style");
-    node.id = "kesit-christmas-style";
+    node.id = "songsnip-christmas-style";
     node.textContent = CHRISTMAS_CSS;
     document.head.append(node);
   }
@@ -153,7 +153,7 @@ export function applyChristmas(settings) {
   if (profile && hat?.parentElement !== profile) {
     if (!hat) {
       hat = document.createElement("span");
-      hat.id = "kesit-hat";
+      hat.id = "songsnip-hat";
       hat.setAttribute("aria-hidden", "true");
       hat.innerHTML = HAT_SVG;
     }

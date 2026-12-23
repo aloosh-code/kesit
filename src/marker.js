@@ -4,18 +4,18 @@ const TRACK_SELECTOR = '[data-testid="playback-progressbar"] .x-progressBar-prog
 
 // Uçlardaki ince çizgiler, beyaz dolgu kesitin üstünden geçince de görünür.
 const MARKER_CSS = `
-#kesit-marker {
+#songsnip-marker {
   position: absolute; inset-block: 0; box-sizing: border-box; pointer-events: none;
   background: rgba(30, 215, 96, 0.6);
 }
-#kesit-marker::before, #kesit-marker::after {
+#songsnip-marker::before, #songsnip-marker::after {
   content: ""; position: absolute; top: 50%; width: 2px; height: 12px;
   transform: translateY(-50%); background: #1ed760;
 }
-#kesit-marker::before { left: 0; }
-#kesit-marker::after { right: 0; }
+#songsnip-marker::before { left: 0; }
+#songsnip-marker::after { right: 0; }
 /* Çubuktan yüksektir, beyaz dolgu üstünden geçince de altından ve üstünden görünür. */
-#kesit-marker i { position: absolute; inset-block: -3px; border-radius: 1px; background: #ff5c6c; }
+#songsnip-marker i { position: absolute; inset-block: -3px; border-radius: 1px; background: #ff5c6c; }
 `;
 
 // Kesitin çubuktaki yeri, yüzde olarak.
@@ -32,7 +32,7 @@ export function skipPositions({ start, end, skips = [] }) {
 }
 
 export function showMarker(segment, duration) {
-  let marker = document.getElementById("kesit-marker");
+  let marker = document.getElementById("songsnip-marker");
   if (!segment) {
     marker?.remove();
     return;
@@ -43,11 +43,11 @@ export function showMarker(segment, duration) {
 
   if (!marker) {
     marker = document.createElement("div");
-    marker.id = "kesit-marker";
+    marker.id = "songsnip-marker";
   }
-  if (!document.getElementById("kesit-marker-style")) {
+  if (!document.getElementById("songsnip-marker-style")) {
     const style = document.createElement("style");
-    style.id = "kesit-marker-style";
+    style.id = "songsnip-marker-style";
     style.textContent = MARKER_CSS;
     document.head.append(style);
   }

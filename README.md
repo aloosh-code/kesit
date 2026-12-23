@@ -1,10 +1,10 @@
-# Kesit
+# SongSnip
 
 **Türkçe** | [English](README.en.md)
 
 Bilgisayardaki Spotify uygulaması için bir [Spicetify](https://spicetify.app) eklentisi. Şarkıların sadece istediğin bölümünü dinlersin ve arka planı değiştirirsin.
 
-**[Canlı demo](https://aloosh-code.github.io/kesit/demo/)**: sahte bir oynatıcıyla tarayıcıda dene, Spotify gerekmez.
+**[Canlı demo](https://aloosh-code.github.io/songsnip/demo/)**: sahte bir oynatıcıyla tarayıcıda dene, Spotify gerekmez.
 
 > **Denendiği sürümler:** Windows 11, Spotify 1.3.14, Spicetify 2.46.7.
 
@@ -24,22 +24,26 @@ Bilgisayardaki Spotify uygulaması için bir [Spicetify](https://spicetify.app) 
 
 ### Marketplace'ten
 
-Spotify'da Spicetify **Marketplace**'i aç, **Kesit** ara ve **Install** düğmesine bas.
+Spotify'da Spicetify **Marketplace**'i aç, **SongSnip** ara ve **Install** düğmesine bas.
 
 ### Elle
 
 1. [Spicetify'ı kur](https://spicetify.app/docs/getting-started).
-2. `dist/kesit.js` dosyasını `%APPDATA%\spicetify\Extensions` klasörüne kopyala.
+2. `dist/songsnip.js` dosyasını `%APPDATA%\spicetify\Extensions` klasörüne kopyala.
 3. Şu komutları çalıştır:
 
 ```powershell
-spicetify config extensions kesit.js
+spicetify config extensions songsnip.js
 spicetify backup apply
 ```
 
-Kaldırmak için `spicetify config extensions kesit.js-` ve `spicetify apply` yeterli. `spicetify restore` Spotify'ı ilk hâline döndürür.
+Kaldırmak için `spicetify config extensions songsnip.js-` ve `spicetify apply` yeterli. `spicetify restore` Spotify'ı ilk hâline döndürür.
 
 Spicetify, Spotify uygulamasını değiştirir. Spotify'ın kullanım kuralları buna izin vermeyebilir, kullanmak senin sorumluluğunda.
+
+### Kesit'ten geçiş
+
+Bu eklentinin eski adı Kesit. Önce `spicetify config extensions kesit.js-` ile eskisini kapat, sonra SongSnip'i kur. İkisi birlikte açık kalmasın. Kayıtlı kesitlerin ve eski yedeklerin çalışmaya devam eder.
 
 ## Nasıl çalışıyor
 

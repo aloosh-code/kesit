@@ -198,3 +198,21 @@ test("kesilen ve atlanan yerlerin ışıkları sönük kalır", () => {
 test("şarkı yokken ışıklar bekler", () => {
   assert.deepEqual(lightStates(2, null, undefined, undefined), ["wait", "wait"]);
 });
+
+test("eski adla (Kesit) kaydedilen kesitler ve ayarlar yeni sürümde durur", () => {
+  const store = createStore(memoryStorage({
+    "kesit:segments": '{"a":{"start":0,"end":9000,"after":"loop"}}',
+    "kesit:settings": '{"dim":70}',
+  }));
+  assert.equal(store.getSegment("a").after, "loop");
+  assert.equal(store.getSettings().dim, 70);
+});
+
+test("eski adla (Kesit) alınan yedek de yüklenir", () => {
+  const store = createStore(memoryStorage());
+  assert.deepEqual(store.importBackup('{"app":"kesit","version":1,"segments":{"a":{"start":0,"end":9000}}}'), { count: 1 });
+});
+
+test("yeni yedekler SongSnip adını taşır", () => {
+  assert.equal(JSON.parse(createStore(memoryStorage()).exportBackup()).app, "songsnip");
+});
