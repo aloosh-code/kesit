@@ -143,6 +143,8 @@ const SETTLE_MS = 1500; // Spotify'ın yeni konumu bildirmesi için tanınan pay
 const GIVE_UP_MS = 3000; // komut sonuç vermezse beklemeyi bırak
 const TRACK_EDGE_MS = 2000; // şarkının en başı / en sonu sayılan aralık
 const NATURAL_END_MS = 500; // bitişe bu kadar yakın son, şarkının kendi sonudur
+const RESTART_MS = 1000; // "önceki" düğmesinden sonra konumun düştüğü aralık
+const DOUBLE_PRESS_MS = 3000; // iki basış bu kadar yakınsa önceki şarkı isteniyordur
 
 // Hata olursa error, i18n.js içindeki metnin anahtarıdır.
 function validateSegment({ start, end, after }, duration) {
@@ -173,13 +175,30 @@ function followPlayback(position, now) {
   return { phase: "playing", last: position, lastAt: now };
 }
 
-function seekTo(target, now) {
-  return { state: { phase: "seeking", since: now, target }, command: { type: "seek", to: target } };
+// Eklentinin kendi başlattığı sarmanın yerine varmasını bekleme durumu.
+function seekingTo(target, now) {
+  return { phase: "seeking", since: now, target };
 }
 
-// Bir ilerleme bildirimi işler: { state: yeni durum, command: null | seek | next }
+// "Önceki" düğmesi şarkı ilerlemişken şarkıyı değiştirmez, konumu sıfıra çeker.
+function isRestart(state, position) {
+  return state.phase === "playing" && position < RESTART_MS && state.last - position > RESTART_MS;
+}
+
+// Duraklatmadan dönüş. Saat yeniden kurulmazsa duraklamada yapılan
+// elle sarma "çalarak geçildi" sanılır.
+function resumePlayback(state, position, now) {
+  if (state.phase !== "playing") return state;
+  return isRestart(state, position) ? startPlayback(now) : { ...state, last: position, lastAt: now };
+}
+
+function seekTo(target, now) {
+  return { state: seekingTo(target, now), command: { type: "seek", to: target } };
+}
+
+// Bir ilerleme bildirimi işler: { state: yeni durum, command: null | seek | next | back }
 function step(state, { segment, position, duration, now }) {
-  const follow = { state: followPlayback(position, now), command: null };
+  const follow = { state: { ...followPlayback(position, now), restartedAt: state.restartedAt }, command: null };
   const wait = { state, command: null };
   if (!segment) return follow;
 
@@ -198,9 +217,25 @@ function step(state, { segment, position, duration, now }) {
     return now - state.since >= GIVE_UP_MS ? follow : wait;
   }
 
+  // Listenin ilk şarkısıysa gidecek yer yoktur, şarkı baştan başlamış sayılır.
+  if (state.phase === "leaving") {
+    if (now - state.since < GIVE_UP_MS) return wait;
+    return step(startPlayback(now), { segment, position, duration, now });
+  }
+
   // Tek şarkı tekrarında "songchange" gelmez, konum sondan başa döner.
   if (state.last >= duration - TRACK_EDGE_MS && position < TRACK_EDGE_MS) {
     return step(startPlayback(now), { segment, position, duration, now });
+  }
+
+  if (isRestart(state, position) && position < segment.start - START_TOLERANCE_MS) {
+    // Kesitin başına dönünce konum hep ileride kalır, Spotify ikinci basışı da
+    // "başa al" sayar. Önceki şarkıya biz geçmezsek düğme hep aynı şarkıda kalır.
+    if (now - state.restartedAt <= DOUBLE_PRESS_MS) {
+      return { state: { phase: "leaving", since: now }, command: { type: "back" } };
+    }
+    const restart = seekTo(segment.start, now);
+    return { ...restart, state: { ...restart.state, restartedAt: now } };
   }
 
   const loops = segment.after === "loop";
@@ -933,7 +968,11 @@ function start() {
     getTrack,
     getPosition: () => Player.getProgress(),
     // seek(1) "%100" demek olduğu için çok küçük değerleri sıfıra çek.
-    seek: (ms) => Player.seek(ms <= 1 ? 0 : Math.round(ms)),
+    seek(ms) {
+      const target = ms <= 1 ? 0 : Math.round(ms);
+      playback = seekingTo(target, Date.now());
+      Player.seek(target);
+    },
     play: () => {
       if (!Player.isPlaying()) Player.play();
     },
@@ -947,8 +986,8 @@ function start() {
       if (getTrack()?.uri === track.uri) {
         const position = Player.getProgress();
         const outside = position < result.segment.start || position >= result.segment.end;
-        if (outside && store.getSettings().enabled) Player.seek(result.segment.start);
-        playback = followPlayback(outside ? result.segment.start : position, Date.now());
+        if (outside && store.getSettings().enabled) app.seek(result.segment.start);
+        else playback = followPlayback(position, Date.now());
       }
       refresh();
       Spicetify.showNotification(t("saved"));
@@ -978,10 +1017,9 @@ function start() {
     refresh();
   });
 
-  // Duraklatılınca ilerleme bildirimi kesilir. Dönüşte saati yeniden kur,
-  // yoksa duraklamada yapılan elle sarma "çalarak geçildi" sanılır.
+  // Duraklatılınca ilerleme bildirimi kesilir, dönüşte durumu tazele.
   Player.addEventListener("onplaypause", () => {
-    if (playback.phase === "playing") playback = followPlayback(Player.getProgress(), Date.now());
+    playback = resumePlayback(playback, Player.getProgress(), Date.now());
   });
 
   Player.addEventListener("onprogress", (event) => {
@@ -993,6 +1031,7 @@ function start() {
     playback = result.state;
     if (result.command?.type === "seek") Player.seek(result.command.to);
     if (result.command?.type === "next") Player.next();
+    if (result.command?.type === "back") Player.back();
   });
 
   refresh();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { followPlayback, startPlayback, step, validateSegment } from "../src/segment.js";
+import { followPlayback, resumePlayback, seekingTo, startPlayback, step, validateSegment } from "../src/segment.js";
 
 const DURATION = 200_000;
 const NEXT = { start: 42_000, end: 178_000, after: "next" };
@@ -101,4 +101,58 @@ test("geçersiz kesitleri reddeder", () => {
 
 test("1 ms başlangıcı sıfıra çeker, çünkü seek(1) şarkının sonudur", () => {
   assert.equal(validateSegment({ start: 1, end: 10_000 }, DURATION).segment.start, 0);
+});
+
+// "Önceki" düğmesi şarkı ortasındayken konumu sıfıra çeker, şarkı değişmez.
+test("önceki düğmesi şarkıyı başa alınca kesitin başına döner", () => {
+  const result = step(followPlayback(90_000, 0), { segment: NEXT, position: 100, duration: DURATION, now: 200 });
+  assert.deepEqual(result.command, { type: "seek", to: 42_000 });
+});
+
+test("önceki düğmesine arka arkaya basılınca önceki şarkıya geçer", () => {
+  let now = 0;
+  let state = followPlayback(90_000, now);
+  const feed = (position) => {
+    const result = step(state, { segment: NEXT, position, duration: DURATION, now: (now += 200) });
+    state = result.state;
+    return result.command;
+  };
+  assert.deepEqual(feed(0), { type: "seek", to: 42_000 });
+  assert.equal(feed(42_100), null);
+  assert.equal(feed(42_300), null);
+  assert.deepEqual(feed(0), { type: "back" });
+  assert.equal(feed(100), null); // önceki şarkı açılırken eski bildirimler gelebilir
+});
+
+test("önceki düğmesine uzun arayla basmak hep aynı şarkıyı başa alır", () => {
+  const first = step(followPlayback(90_000, 0), { segment: NEXT, position: 0, duration: DURATION, now: 200 });
+  const { state } = play({ segment: NEXT, from: 42_000, ms: 10_000, state: first.state });
+  const second = step(state, { segment: NEXT, position: 0, duration: DURATION, now: 10_200 });
+  assert.deepEqual(second.command, { type: "seek", to: 42_000 });
+});
+
+test("listede önceki şarkı yoksa kesitin başına döner", () => {
+  const { commands } = play({ segment: NEXT, ms: 5_000, state: { phase: "leaving", since: 0 } });
+  assert.deepEqual(commands.map((c) => [c.type, c.to]), [["seek", 42_000]]);
+});
+
+test("menüden başa sarmak önceki düğmesi sanılmaz", () => {
+  let state = seekingTo(0, 0);
+  for (const [position, now] of [[90_000, 100], [50, 200], [250, 400], [2_000, 2_200]]) {
+    const result = step(state, { segment: NEXT, position, duration: DURATION, now });
+    assert.equal(result.command, null);
+    state = result.state;
+  }
+});
+
+test("duraklatılmışken başa alınan şarkı devam edince kesitten başlar", () => {
+  const state = resumePlayback(followPlayback(90_000, 0), 0, 60_000);
+  const result = step(state, { segment: NEXT, position: 100, duration: DURATION, now: 60_100 });
+  assert.deepEqual(result.command, { type: "seek", to: 42_000 });
+});
+
+test("duraklatılmışken elle sarılan yerden devam eder", () => {
+  const state = resumePlayback(followPlayback(90_000, 0), 180_000, 60_000);
+  const result = step(state, { segment: NEXT, position: 180_100, duration: DURATION, now: 60_100 });
+  assert.equal(result.command, null);
 });

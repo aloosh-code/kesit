@@ -3,7 +3,7 @@ import { applyBackground, coverUrl } from "./background.js";
 import { applyChristmas } from "./christmas.js";
 import { pickLanguage, setLanguage, t } from "./i18n.js";
 import { showMarker } from "./marker.js";
-import { followPlayback, startPlayback, step, validateSegment } from "./segment.js";
+import { followPlayback, resumePlayback, seekingTo, startPlayback, step, validateSegment } from "./segment.js";
 import { createStore } from "./store.js";
 import { buildMenu } from "./ui.js";
 
@@ -56,7 +56,11 @@ function start() {
     getTrack,
     getPosition: () => Player.getProgress(),
     // seek(1) "%100" demek olduğu için çok küçük değerleri sıfıra çek.
-    seek: (ms) => Player.seek(ms <= 1 ? 0 : Math.round(ms)),
+    seek(ms) {
+      const target = ms <= 1 ? 0 : Math.round(ms);
+      playback = seekingTo(target, Date.now());
+      Player.seek(target);
+    },
     play: () => {
       if (!Player.isPlaying()) Player.play();
     },
@@ -70,8 +74,8 @@ function start() {
       if (getTrack()?.uri === track.uri) {
         const position = Player.getProgress();
         const outside = position < result.segment.start || position >= result.segment.end;
-        if (outside && store.getSettings().enabled) Player.seek(result.segment.start);
-        playback = followPlayback(outside ? result.segment.start : position, Date.now());
+        if (outside && store.getSettings().enabled) app.seek(result.segment.start);
+        else playback = followPlayback(position, Date.now());
       }
       refresh();
       Spicetify.showNotification(t("saved"));
@@ -101,10 +105,9 @@ function start() {
     refresh();
   });
 
-  // Duraklatılınca ilerleme bildirimi kesilir. Dönüşte saati yeniden kur,
-  // yoksa duraklamada yapılan elle sarma "çalarak geçildi" sanılır.
+  // Duraklatılınca ilerleme bildirimi kesilir, dönüşte durumu tazele.
   Player.addEventListener("onplaypause", () => {
-    if (playback.phase === "playing") playback = followPlayback(Player.getProgress(), Date.now());
+    playback = resumePlayback(playback, Player.getProgress(), Date.now());
   });
 
   Player.addEventListener("onprogress", (event) => {
@@ -116,6 +119,7 @@ function start() {
     playback = result.state;
     if (result.command?.type === "seek") Player.seek(result.command.to);
     if (result.command?.type === "next") Player.next();
+    if (result.command?.type === "back") Player.back();
   });
 
   refresh();
