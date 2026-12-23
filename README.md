@@ -1,8 +1,8 @@
 # Kesit
 
-Bilgisayardaki Spotify uygulaması için bir [Spicetify](https://spicetify.app) eklentisi. Şarkıların sadece istediğin bölümünü dinlersin ve arka planı değiştirirsin.
+**Türkçe** | [English](README.en.md)
 
-*A Spicetify extension for the Spotify desktop app: play only the part of a track you want, and customise the background.*
+Bilgisayardaki Spotify uygulaması için bir [Spicetify](https://spicetify.app) eklentisi. Şarkıların sadece istediğin bölümünü dinlersin ve arka planı değiştirirsin.
 
 **[Canlı demo](https://aloosh-code.github.io/kesit/demo/)**: sahte bir oynatıcıyla tarayıcıda dene, Spotify gerekmez.
 
@@ -15,6 +15,7 @@ Bilgisayardaki Spotify uygulaması için bir [Spicetify](https://spicetify.app) 
 - **Arka plan:** Düz renk, çalan şarkının kapağı ya da kendi resmin. Koyuluk ve bulanıklık ayarlanır.
 - **Noel teması:** Profil fotoğrafına şapka, alt çubuğa ışıklar, ekrana kar. Seçim yapmazsan sadece aralık ayında açılır.
 - **Önizleme:** Kesitin başını ve son 3 saniyesini kaydetmeden dinle.
+- **İki dil:** Türkçe ve İngilizce. Spotify'ın dilini izler, istersen menüden seçersin.
 - **Yerel:** Kesitler ve ayarlar bilgisayarında kalır.
 
 ## Kurulum
@@ -41,6 +42,7 @@ Spicetify, Spotify uygulamasını değiştirir. Spotify'ın kullanım kuralları
 | `src/background.js` | Ayarlardan arka plan CSS'i üretir |
 | `src/christmas.js` | Noel teması |
 | `src/marker.js` | Kesiti Spotify'ın ilerleme çubuğunda gösterir |
+| `src/i18n.js` | Türkçe ve İngilizce metinler |
 | `src/ui.js` | Menü |
 | `src/main.js` | Parçaları Spicetify'a bağlar |
 

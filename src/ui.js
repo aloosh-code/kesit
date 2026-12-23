@@ -1,5 +1,6 @@
 // Eklenti menüsü. Şarkı adları textContent ile yazılır, HTML olarak yorumlanmaz.
 import { isChristmasOn } from "./christmas.js";
+import { t } from "./i18n.js";
 import { MIN_DIM } from "./store.js";
 import { formatTime, parseTime } from "./time.js";
 
@@ -69,8 +70,8 @@ function buildSegmentSection(app) {
   const track = app.getTrack();
   if (!track) {
     return {
-      node: el("section", {}, el("h2", { textContent: "Kesit" }),
-        el("p", { className: "kesit-muted", textContent: "Önce bir şarkı çal, sonra bu menüyü aç." })),
+      node: el("section", {}, el("h2", { textContent: t("segment") }),
+        el("p", { className: "kesit-muted", textContent: t("noTrack") })),
       update() {},
     };
   }
@@ -79,16 +80,16 @@ function buildSegmentSection(app) {
   const start = el("input", { type: "text", value: formatTime(saved?.start ?? 0) });
   const end = el("input", { type: "text", value: formatTime(saved?.end ?? track.duration) });
   const after = el("select", {},
-    el("option", { value: "next", textContent: "Sonraki şarkıya geç" }),
-    el("option", { value: "loop", textContent: "Başa dön, tekrar çal" }));
+    el("option", { value: "next", textContent: t("playNext") }),
+    el("option", { value: "loop", textContent: t("loop") }));
   after.value = saved?.after ?? "next";
 
   const range = el("div", { className: "kesit-range" });
   const seek = el("input", { type: "range", className: "kesit-seek", min: 0, max: track.duration, step: 100 });
-  seek.setAttribute("aria-label", "Dinlenen yer");
+  seek.setAttribute("aria-label", t("playhead"));
   const position = el("span", { className: "kesit-muted" });
   const error = el("p", { className: "kesit-error", role: "alert" });
-  const remove = el("button", { type: "button", textContent: "Kesiti sil", hidden: !saved });
+  const remove = el("button", { type: "button", textContent: t("remove"), hidden: !saved });
 
   // Süre onda bire yuvarlanarak gösterildiği için bitiş, şarkıyı biraz aşabilir.
   function readTimes() {
@@ -148,7 +149,7 @@ function buildSegmentSection(app) {
   // Menü açıkken şarkı değişmiş olabilir, başka şarkının konumunu alma.
   function takePosition(input) {
     if (app.getTrack()?.uri !== track.uri) {
-      error.textContent = "Şarkı değişti. Yeni şarkı için menüyü kapatıp aç.";
+      error.textContent = t("trackChangedReopen");
       return;
     }
     input.value = formatTime(currentPosition());
@@ -174,28 +175,28 @@ function buildSegmentSection(app) {
   drawRange();
 
   const node = el("section", {},
-    el("h2", { textContent: "Kesit" }),
+    el("h2", { textContent: t("segment") }),
     el("p", {}, el("strong", { textContent: track.name }), " ", position),
     el("div", { className: "kesit-bar" }, range, seek),
     el("div", { className: "kesit-row" },
-      field("Başlangıç", start),
-      el("button", { type: "button", textContent: "Başı buraya", onclick: () => takePosition(start) }),
-      field("Bitiş", end),
-      el("button", { type: "button", textContent: "Sonu buraya", onclick: () => takePosition(end) })),
+      field(t("start"), start),
+      el("button", { type: "button", textContent: t("setStart"), onclick: () => takePosition(start) }),
+      field(t("end"), end),
+      el("button", { type: "button", textContent: t("setEnd"), onclick: () => takePosition(end) })),
     el("div", { className: "kesit-row" },
-      el("button", { type: "button", textContent: "Başı dinle", onclick: () => listenFrom(readTimes().start) }),
+      el("button", { type: "button", textContent: t("hearStart"), onclick: () => listenFrom(readTimes().start) }),
       el("button", {
         type: "button",
-        textContent: "Son 3 saniyeyi dinle",
+        textContent: t("hearEnd"),
         onclick: () => {
           const { end: endMs } = readTimes();
           listenFrom(endMs === null ? null : endMs - 3000);
         },
       })),
-    el("div", { className: "kesit-row" }, field("Kesit bitince", after)),
+    el("div", { className: "kesit-row" }, field(t("whenDone"), after)),
     error,
     el("div", { className: "kesit-row" },
-      el("button", { type: "button", className: "kesit-primary", textContent: "Kaydet", onclick: save }),
+      el("button", { type: "button", className: "kesit-primary", textContent: t("save"), onclick: save }),
       remove));
 
   return {
@@ -204,21 +205,21 @@ function buildSegmentSection(app) {
       const same = app.getTrack()?.uri === track.uri;
       seek.hidden = !same;
       if (same) showPosition();
-      else position.textContent = "(şarkı değişti)";
+      else position.textContent = t("trackChanged");
     },
   };
 }
 
-function buildLookSection(app) {
+function buildLookSection(app, rebuild) {
   const settings = app.store.getSettings();
   const error = el("p", { className: "kesit-error", role: "alert" });
   const change = (changes) => { error.textContent = app.changeSettings(changes) ?? ""; };
 
   const mode = el("select", {},
-    el("option", { value: "off", textContent: "Spotify'ın kendi arka planı" }),
-    el("option", { value: "color", textContent: "Düz renk" }),
-    el("option", { value: "cover", textContent: "Çalan şarkının kapağı" }),
-    el("option", { value: "image", textContent: "Kendi resmim" }));
+    el("option", { value: "off", textContent: t("backgroundOff") }),
+    el("option", { value: "color", textContent: t("backgroundColor") }),
+    el("option", { value: "cover", textContent: t("backgroundCover") }),
+    el("option", { value: "image", textContent: t("backgroundImage") }));
   mode.value = settings.background;
 
   const color = el("input", { type: "color", value: settings.color, oninput: () => change({ color: color.value }) });
@@ -230,13 +231,23 @@ function buildLookSection(app) {
 
   const christmas = el("input", { type: "checkbox", checked: isChristmasOn(settings) });
   const snow = el("input", { type: "checkbox", checked: settings.snow });
-  const christmasField = el("label", { className: "kesit-check" }, christmas, el("span", { textContent: "Noel teması" }));
-  const snowField = el("label", { className: "kesit-check" }, snow, el("span", { textContent: "Kar yağsın" }));
+  const christmasField = el("label", { className: "kesit-check" }, christmas, el("span", { textContent: t("christmas") }));
+  const snowField = el("label", { className: "kesit-check" }, snow, el("span", { textContent: t("snow") }));
 
-  const colorField = field("Renk", color);
-  const fileField = field("Resim seç", file);
-  const dimField = field("Panel koyuluğu", dim);
-  const blurField = field("Bulanıklık", blur);
+  const language = el("select", {},
+    el("option", { value: "auto", textContent: t("languageAuto") }),
+    el("option", { value: "tr", textContent: "Türkçe" }),
+    el("option", { value: "en", textContent: "English" }));
+  language.value = settings.language;
+  language.onchange = () => {
+    change({ language: language.value });
+    if (!error.textContent) rebuild();
+  };
+
+  const colorField = field(t("color"), color);
+  const fileField = field(t("pickImage"), file);
+  const dimField = field(t("dim"), dim);
+  const blurField = field(t("blur"), blur);
 
   function showFields() {
     colorField.hidden = mode.value !== "color";
@@ -260,16 +271,17 @@ function buildLookSection(app) {
     try {
       change({ image: await shrinkImage(file.files[0]) });
     } catch {
-      error.textContent = "Bu resim açılamadı. JPG, PNG veya WebP dene.";
+      error.textContent = t("badImage");
     }
   };
   showFields();
 
   return el("section", {},
-    el("h2", { textContent: "Görünüm" }),
-    el("div", { className: "kesit-row" }, field("Arka plan", mode), colorField, fileField),
+    el("h2", { textContent: t("look") }),
+    el("div", { className: "kesit-row" }, field(t("background"), mode), colorField, fileField),
     el("div", { className: "kesit-row" }, dimField, blurField),
     el("div", { className: "kesit-row" }, christmasField, snowField),
+    el("div", { className: "kesit-row" }, field(t("language"), language)),
     error);
 }
 
@@ -284,8 +296,8 @@ export function buildMenu(app) {
 
   const node = el("div", { className: "kesit" },
     segment.node,
-    el("label", { className: "kesit-check" }, enabled, el("span", { textContent: "Kaydettiğim kesitleri uygula" })),
-    buildLookSection(app));
+    el("label", { className: "kesit-check" }, enabled, el("span", { textContent: t("enabled") })),
+    buildLookSection(app, () => node.replaceWith(buildMenu(app))));
 
   segment.update();
   // Menü kapanınca (sayfadan kalkınca) saat de dursun.

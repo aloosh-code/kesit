@@ -2,6 +2,110 @@
 (() => {
 "use strict";
 
+// --- src/i18n.js ---
+// Ekranda görünen bütün metinler. Yeni dil eklemek için buraya bir blok ekle.
+
+const TEXT = {
+  tr: {
+    title: "Kesit ve görünüm",
+    segment: "Kesit",
+    noTrack: "Önce bir şarkı çal, sonra bu menüyü aç.",
+    unnamedTrack: "Adsız şarkı",
+    playhead: "Dinlenen yer",
+    trackChanged: "(şarkı değişti)",
+    trackChangedReopen: "Şarkı değişti. Yeni şarkı için menüyü kapatıp aç.",
+    start: "Başlangıç",
+    end: "Bitiş",
+    setStart: "Başı buraya",
+    setEnd: "Sonu buraya",
+    hearStart: "Başı dinle",
+    hearEnd: "Son 3 saniyeyi dinle",
+    whenDone: "Kesit bitince",
+    playNext: "Sonraki şarkıya geç",
+    loop: "Başa dön, tekrar çal",
+    save: "Kaydet",
+    remove: "Kesiti sil",
+    saved: "Kesit kaydedildi",
+    enabled: "Kaydettiğim kesitleri uygula",
+    look: "Görünüm",
+    background: "Arka plan",
+    backgroundOff: "Spotify'ın kendi arka planı",
+    backgroundColor: "Düz renk",
+    backgroundCover: "Çalan şarkının kapağı",
+    backgroundImage: "Kendi resmim",
+    color: "Renk",
+    pickImage: "Resim seç",
+    dim: "Panel koyuluğu",
+    blur: "Bulanıklık",
+    christmas: "Noel teması",
+    snow: "Kar yağsın",
+    language: "Dil",
+    languageAuto: "Spotify'ın dili",
+    badTime: "Süreyi 1:23 biçiminde yaz.",
+    endTooLate: "Bitiş, şarkının süresinden uzun olamaz.",
+    tooShort: "Bitiş, başlangıçtan en az 3 saniye sonra olmalı.",
+    badImage: "Bu resim açılamadı. JPG, PNG veya WebP dene.",
+    storageFull: "Kaydedilemedi: Spotify'ın deposu dolu olabilir.",
+  },
+  en: {
+    title: "Section and look",
+    segment: "Section",
+    noTrack: "Play a song first, then open this menu.",
+    unnamedTrack: "Untitled song",
+    playhead: "Playback position",
+    trackChanged: "(song changed)",
+    trackChangedReopen: "The song changed. Close and reopen this menu for the new one.",
+    start: "Start",
+    end: "End",
+    setStart: "Start here",
+    setEnd: "End here",
+    hearStart: "Hear the start",
+    hearEnd: "Hear the last 3 seconds",
+    whenDone: "When the section ends",
+    playNext: "Play the next song",
+    loop: "Repeat the section",
+    save: "Save",
+    remove: "Delete section",
+    saved: "Section saved",
+    enabled: "Apply my saved sections",
+    look: "Look",
+    background: "Background",
+    backgroundOff: "Spotify's own background",
+    backgroundColor: "Solid color",
+    backgroundCover: "Cover of the current song",
+    backgroundImage: "My own picture",
+    color: "Color",
+    pickImage: "Choose a picture",
+    dim: "Panel darkness",
+    blur: "Blur",
+    christmas: "Christmas theme",
+    snow: "Snowfall",
+    language: "Language",
+    languageAuto: "Same as Spotify",
+    badTime: "Write the time like 1:23.",
+    endTooLate: "The end can't be later than the end of the song.",
+    tooShort: "The end must be at least 3 seconds after the start.",
+    badImage: "This picture couldn't be opened. Try a JPG, PNG or WebP file.",
+    storageFull: "Couldn't save: Spotify's storage may be full.",
+  },
+};
+
+let current = "en";
+
+// setting: "auto", "tr" veya "en". locale: Spotify'ın dili, ör. "tr" ya da "en-GB".
+function pickLanguage(setting, locale) {
+  if (Object.hasOwn(TEXT, setting)) return setting;
+  return String(locale ?? "").toLowerCase().startsWith("tr") ? "tr" : "en";
+}
+
+function setLanguage(language) {
+  current = language;
+}
+
+function t(key) {
+  return TEXT[current][key];
+}
+
 // --- src/time.js ---
 // "1:23", "1:23.5", "1:02:03" veya "83" metnini milisaniyeye çevirir.
 // Anlaşılmayan metinde null döner.
@@ -40,15 +144,16 @@ const GIVE_UP_MS = 3000; // komut sonuç vermezse beklemeyi bırak
 const TRACK_EDGE_MS = 2000; // şarkının en başı / en sonu sayılan aralık
 const NATURAL_END_MS = 500; // bitişe bu kadar yakın son, şarkının kendi sonudur
 
+// Hata olursa error, i18n.js içindeki metnin anahtarıdır.
 function validateSegment({ start, end, after }, duration) {
   if (!Number.isFinite(start) || !Number.isFinite(end)) {
-    return { ok: false, error: "Süreyi 1:23 biçiminde yaz." };
+    return { ok: false, error: "badTime" };
   }
   if (end > duration) {
-    return { ok: false, error: "Bitiş, şarkının süresinden uzun olamaz." };
+    return { ok: false, error: "endTooLate" };
   }
   if (end - start < MIN_LENGTH_MS) {
-    return { ok: false, error: "Bitiş, başlangıçtan en az 3 saniye sonra olmalı." };
+    return { ok: false, error: "tooShort" };
   }
   // Spicetify'da seek(1) "1 ms" değil "%100" demek. 0 ve 1 aynı sayılır.
   const safeStart = start <= 1 ? 0 : Math.round(start);
@@ -127,6 +232,7 @@ const DEFAULT_SETTINGS = {
   blur: 12, // piksel
   christmas: null, // null: seçilmedi, sadece aralıkta açık
   snow: true,
+  language: "auto", // auto | tr | en
 };
 
 const MIN_DIM = 45;
@@ -148,6 +254,7 @@ function cleanSettings(raw) {
     blur: clamp(input.blur, 0, 40, DEFAULT_SETTINGS.blur),
     christmas: typeof input.christmas === "boolean" ? input.christmas : null,
     snow: input.snow !== false,
+    language: ["tr", "en"].includes(input.language) ? input.language : "auto",
   };
 }
 
@@ -539,8 +646,8 @@ function buildSegmentSection(app) {
   const track = app.getTrack();
   if (!track) {
     return {
-      node: el("section", {}, el("h2", { textContent: "Kesit" }),
-        el("p", { className: "kesit-muted", textContent: "Önce bir şarkı çal, sonra bu menüyü aç." })),
+      node: el("section", {}, el("h2", { textContent: t("segment") }),
+        el("p", { className: "kesit-muted", textContent: t("noTrack") })),
       update() {},
     };
   }
@@ -549,16 +656,16 @@ function buildSegmentSection(app) {
   const start = el("input", { type: "text", value: formatTime(saved?.start ?? 0) });
   const end = el("input", { type: "text", value: formatTime(saved?.end ?? track.duration) });
   const after = el("select", {},
-    el("option", { value: "next", textContent: "Sonraki şarkıya geç" }),
-    el("option", { value: "loop", textContent: "Başa dön, tekrar çal" }));
+    el("option", { value: "next", textContent: t("playNext") }),
+    el("option", { value: "loop", textContent: t("loop") }));
   after.value = saved?.after ?? "next";
 
   const range = el("div", { className: "kesit-range" });
   const seek = el("input", { type: "range", className: "kesit-seek", min: 0, max: track.duration, step: 100 });
-  seek.setAttribute("aria-label", "Dinlenen yer");
+  seek.setAttribute("aria-label", t("playhead"));
   const position = el("span", { className: "kesit-muted" });
   const error = el("p", { className: "kesit-error", role: "alert" });
-  const remove = el("button", { type: "button", textContent: "Kesiti sil", hidden: !saved });
+  const remove = el("button", { type: "button", textContent: t("remove"), hidden: !saved });
 
   // Süre onda bire yuvarlanarak gösterildiği için bitiş, şarkıyı biraz aşabilir.
   function readTimes() {
@@ -618,7 +725,7 @@ function buildSegmentSection(app) {
   // Menü açıkken şarkı değişmiş olabilir, başka şarkının konumunu alma.
   function takePosition(input) {
     if (app.getTrack()?.uri !== track.uri) {
-      error.textContent = "Şarkı değişti. Yeni şarkı için menüyü kapatıp aç.";
+      error.textContent = t("trackChangedReopen");
       return;
     }
     input.value = formatTime(currentPosition());
@@ -644,28 +751,28 @@ function buildSegmentSection(app) {
   drawRange();
 
   const node = el("section", {},
-    el("h2", { textContent: "Kesit" }),
+    el("h2", { textContent: t("segment") }),
     el("p", {}, el("strong", { textContent: track.name }), " ", position),
     el("div", { className: "kesit-bar" }, range, seek),
     el("div", { className: "kesit-row" },
-      field("Başlangıç", start),
-      el("button", { type: "button", textContent: "Başı buraya", onclick: () => takePosition(start) }),
-      field("Bitiş", end),
-      el("button", { type: "button", textContent: "Sonu buraya", onclick: () => takePosition(end) })),
+      field(t("start"), start),
+      el("button", { type: "button", textContent: t("setStart"), onclick: () => takePosition(start) }),
+      field(t("end"), end),
+      el("button", { type: "button", textContent: t("setEnd"), onclick: () => takePosition(end) })),
     el("div", { className: "kesit-row" },
-      el("button", { type: "button", textContent: "Başı dinle", onclick: () => listenFrom(readTimes().start) }),
+      el("button", { type: "button", textContent: t("hearStart"), onclick: () => listenFrom(readTimes().start) }),
       el("button", {
         type: "button",
-        textContent: "Son 3 saniyeyi dinle",
+        textContent: t("hearEnd"),
         onclick: () => {
           const { end: endMs } = readTimes();
           listenFrom(endMs === null ? null : endMs - 3000);
         },
       })),
-    el("div", { className: "kesit-row" }, field("Kesit bitince", after)),
+    el("div", { className: "kesit-row" }, field(t("whenDone"), after)),
     error,
     el("div", { className: "kesit-row" },
-      el("button", { type: "button", className: "kesit-primary", textContent: "Kaydet", onclick: save }),
+      el("button", { type: "button", className: "kesit-primary", textContent: t("save"), onclick: save }),
       remove));
 
   return {
@@ -674,21 +781,21 @@ function buildSegmentSection(app) {
       const same = app.getTrack()?.uri === track.uri;
       seek.hidden = !same;
       if (same) showPosition();
-      else position.textContent = "(şarkı değişti)";
+      else position.textContent = t("trackChanged");
     },
   };
 }
 
-function buildLookSection(app) {
+function buildLookSection(app, rebuild) {
   const settings = app.store.getSettings();
   const error = el("p", { className: "kesit-error", role: "alert" });
   const change = (changes) => { error.textContent = app.changeSettings(changes) ?? ""; };
 
   const mode = el("select", {},
-    el("option", { value: "off", textContent: "Spotify'ın kendi arka planı" }),
-    el("option", { value: "color", textContent: "Düz renk" }),
-    el("option", { value: "cover", textContent: "Çalan şarkının kapağı" }),
-    el("option", { value: "image", textContent: "Kendi resmim" }));
+    el("option", { value: "off", textContent: t("backgroundOff") }),
+    el("option", { value: "color", textContent: t("backgroundColor") }),
+    el("option", { value: "cover", textContent: t("backgroundCover") }),
+    el("option", { value: "image", textContent: t("backgroundImage") }));
   mode.value = settings.background;
 
   const color = el("input", { type: "color", value: settings.color, oninput: () => change({ color: color.value }) });
@@ -700,13 +807,23 @@ function buildLookSection(app) {
 
   const christmas = el("input", { type: "checkbox", checked: isChristmasOn(settings) });
   const snow = el("input", { type: "checkbox", checked: settings.snow });
-  const christmasField = el("label", { className: "kesit-check" }, christmas, el("span", { textContent: "Noel teması" }));
-  const snowField = el("label", { className: "kesit-check" }, snow, el("span", { textContent: "Kar yağsın" }));
+  const christmasField = el("label", { className: "kesit-check" }, christmas, el("span", { textContent: t("christmas") }));
+  const snowField = el("label", { className: "kesit-check" }, snow, el("span", { textContent: t("snow") }));
 
-  const colorField = field("Renk", color);
-  const fileField = field("Resim seç", file);
-  const dimField = field("Panel koyuluğu", dim);
-  const blurField = field("Bulanıklık", blur);
+  const language = el("select", {},
+    el("option", { value: "auto", textContent: t("languageAuto") }),
+    el("option", { value: "tr", textContent: "Türkçe" }),
+    el("option", { value: "en", textContent: "English" }));
+  language.value = settings.language;
+  language.onchange = () => {
+    change({ language: language.value });
+    if (!error.textContent) rebuild();
+  };
+
+  const colorField = field(t("color"), color);
+  const fileField = field(t("pickImage"), file);
+  const dimField = field(t("dim"), dim);
+  const blurField = field(t("blur"), blur);
 
   function showFields() {
     colorField.hidden = mode.value !== "color";
@@ -730,16 +847,17 @@ function buildLookSection(app) {
     try {
       change({ image: await shrinkImage(file.files[0]) });
     } catch {
-      error.textContent = "Bu resim açılamadı. JPG, PNG veya WebP dene.";
+      error.textContent = t("badImage");
     }
   };
   showFields();
 
   return el("section", {},
-    el("h2", { textContent: "Görünüm" }),
-    el("div", { className: "kesit-row" }, field("Arka plan", mode), colorField, fileField),
+    el("h2", { textContent: t("look") }),
+    el("div", { className: "kesit-row" }, field(t("background"), mode), colorField, fileField),
     el("div", { className: "kesit-row" }, dimField, blurField),
     el("div", { className: "kesit-row" }, christmasField, snowField),
+    el("div", { className: "kesit-row" }, field(t("language"), language)),
     error);
 }
 
@@ -754,8 +872,8 @@ function buildMenu(app) {
 
   const node = el("div", { className: "kesit" },
     segment.node,
-    el("label", { className: "kesit-check" }, enabled, el("span", { textContent: "Kaydettiğim kesitleri uygula" })),
-    buildLookSection(app));
+    el("label", { className: "kesit-check" }, enabled, el("span", { textContent: t("enabled") })),
+    buildLookSection(app, () => node.replaceWith(buildMenu(app))));
 
   segment.update();
   // Menü kapanınca (sayfadan kalkınca) saat de dursun.
@@ -768,7 +886,6 @@ function buildMenu(app) {
 
 const ICON =
   '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 2.5H2v11h2M12 2.5h2v11h-2M5 8h6"/></svg>';
-const STORAGE_FULL = "Kaydedilemedi: Spotify'ın deposu dolu olabilir.";
 
 function start() {
   const { Player } = Spicetify;
@@ -779,11 +896,17 @@ function start() {
     const item = Player.data?.item;
     const duration = Player.getDuration();
     if (!item?.uri || !(duration > 0)) return null;
-    return { uri: item.uri, name: item.name || item.metadata?.title || "Adsız şarkı", duration };
+    return { uri: item.uri, name: item.name || item.metadata?.title || t("unnamedTrack"), duration };
+  }
+
+  function applyLanguage() {
+    setLanguage(pickLanguage(store.getSettings().language, Spicetify.Locale?._locale || navigator.language));
   }
 
   function refresh() {
     const track = getTrack();
+    applyLanguage();
+    if (button.label !== t("title")) button.label = t("title");
     button.active = Boolean(track && store.getSegment(track.uri));
     applyBackground(store.getSettings(), coverUrl(Player.data?.item));
     applyChristmas(store.getSettings());
@@ -818,8 +941,8 @@ function start() {
     // Aşağıdakiler hata metni döndürür, sorun yoksa null.
     saveSegment(track, input) {
       const result = validateSegment(input, track.duration);
-      if (!result.ok) return result.error;
-      if (!store.setSegment(track.uri, result.segment)) return STORAGE_FULL;
+      if (!result.ok) return t(result.error);
+      if (!store.setSegment(track.uri, result.segment)) return t("storageFull");
 
       if (getTrack()?.uri === track.uri) {
         const position = Player.getProgress();
@@ -828,23 +951,24 @@ function start() {
         playback = followPlayback(outside ? result.segment.start : position, Date.now());
       }
       refresh();
-      Spicetify.showNotification("Kesit kaydedildi");
+      Spicetify.showNotification(t("saved"));
       return null;
     },
     removeSegment(track) {
-      if (!store.removeSegment(track.uri)) return STORAGE_FULL;
+      if (!store.removeSegment(track.uri)) return t("storageFull");
       refresh();
       return null;
     },
     changeSettings(changes) {
-      if (!store.updateSettings(changes)) return STORAGE_FULL;
+      if (!store.updateSettings(changes)) return t("storageFull");
       refresh();
       return null;
     },
   };
 
-  const button = new Spicetify.Playbar.Button("Kesit ve görünüm", ICON, () => {
-    Spicetify.PopupModal.display({ title: "Kesit ve görünüm", content: buildMenu(app), isLarge: true });
+  applyLanguage();
+  const button = new Spicetify.Playbar.Button(t("title"), ICON, () => {
+    Spicetify.PopupModal.display({ title: t("title"), content: buildMenu(app), isLarge: true });
   });
 
   setInterval(restorePlaybar, 1000);

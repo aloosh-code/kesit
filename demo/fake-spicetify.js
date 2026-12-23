@@ -1,5 +1,15 @@
 // Gerçek Spotify olmadan denemek için Spicetify'ın küçük bir taklidi. Ses çalmaz.
 (() => {
+  // Dil: adresteki ?lang=en ya da ?lang=tr, yoksa tarayıcının dili.
+  const locale = new URLSearchParams(location.search).get("lang") ?? navigator.language;
+  const english = !locale.toLowerCase().startsWith("tr");
+  document.documentElement.lang = english ? "en" : "tr";
+  if (english) {
+    document.title = "Kesit demo";
+    for (const node of document.querySelectorAll("[data-en]")) node.textContent = node.dataset.en;
+    for (const node of document.querySelectorAll("[data-en-label]")) node.setAttribute("aria-label", node.dataset.enLabel);
+  }
+
   const cover = (a, b) =>
     `data:image/svg+xml,${encodeURIComponent(
       `<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><rect width='600' height='600' fill='${a}'/><circle cx='420' cy='200' r='230' fill='${b}'/></svg>`,
@@ -66,6 +76,10 @@
       this.element.onclick = () => onClick(this);
       document.querySelector("#extension-slot").prepend(this.element);
     }
+    set label(text) {
+      this.element.title = text;
+      this.element.setAttribute("aria-label", text);
+    }
     set active(value) {
       this.element.classList.toggle("active", value);
     }
@@ -97,7 +111,7 @@
     document.querySelector("#title").textContent = tracks[index].name;
     document.querySelector("#artist").textContent = tracks[index].artist;
     document.querySelector("#cover").src = tracks[index].cover;
-    document.querySelector("#play").textContent = paused ? "Çal" : "Duraklat";
+    document.querySelector("#play").textContent = paused ? (english ? "Play" : "Çal") : (english ? "Pause" : "Duraklat");
     document.querySelectorAll("#tracks button").forEach((row, i) => row.setAttribute("aria-current", String(i === index)));
     renderTime();
   }
@@ -131,6 +145,7 @@
     Playbar: { Button },
     PopupModal,
     showNotification,
+    Locale: { _locale: locale },
     LocalStorage: {
       get: (key) => localStorage.getItem(key),
       set: (key, value) => localStorage.setItem(key, value),

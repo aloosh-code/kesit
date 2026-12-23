@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS = {
   blur: 12, // piksel
   christmas: null, // null: seçilmedi, sadece aralıkta açık
   snow: true,
+  language: "auto", // auto | tr | en
 };
 
 export const MIN_DIM = 45;
@@ -33,6 +34,7 @@ export function cleanSettings(raw) {
     blur: clamp(input.blur, 0, 40, DEFAULT_SETTINGS.blur),
     christmas: typeof input.christmas === "boolean" ? input.christmas : null,
     snow: input.snow !== false,
+    language: ["tr", "en"].includes(input.language) ? input.language : "auto",
   };
 }
 

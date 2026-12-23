@@ -1,6 +1,7 @@
 // Giriş noktası: kesme mantığını, depoyu ve menüyü Spicetify'a bağlar.
 import { applyBackground, coverUrl } from "./background.js";
 import { applyChristmas } from "./christmas.js";
+import { pickLanguage, setLanguage, t } from "./i18n.js";
 import { showMarker } from "./marker.js";
 import { followPlayback, startPlayback, step, validateSegment } from "./segment.js";
 import { createStore } from "./store.js";
@@ -8,7 +9,6 @@ import { buildMenu } from "./ui.js";
 
 const ICON =
   '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 2.5H2v11h2M12 2.5h2v11h-2M5 8h6"/></svg>';
-const STORAGE_FULL = "Kaydedilemedi: Spotify'ın deposu dolu olabilir.";
 
 function start() {
   const { Player } = Spicetify;
@@ -19,11 +19,17 @@ function start() {
     const item = Player.data?.item;
     const duration = Player.getDuration();
     if (!item?.uri || !(duration > 0)) return null;
-    return { uri: item.uri, name: item.name || item.metadata?.title || "Adsız şarkı", duration };
+    return { uri: item.uri, name: item.name || item.metadata?.title || t("unnamedTrack"), duration };
+  }
+
+  function applyLanguage() {
+    setLanguage(pickLanguage(store.getSettings().language, Spicetify.Locale?._locale || navigator.language));
   }
 
   function refresh() {
     const track = getTrack();
+    applyLanguage();
+    if (button.label !== t("title")) button.label = t("title");
     button.active = Boolean(track && store.getSegment(track.uri));
     applyBackground(store.getSettings(), coverUrl(Player.data?.item));
     applyChristmas(store.getSettings());
@@ -58,8 +64,8 @@ function start() {
     // Aşağıdakiler hata metni döndürür, sorun yoksa null.
     saveSegment(track, input) {
       const result = validateSegment(input, track.duration);
-      if (!result.ok) return result.error;
-      if (!store.setSegment(track.uri, result.segment)) return STORAGE_FULL;
+      if (!result.ok) return t(result.error);
+      if (!store.setSegment(track.uri, result.segment)) return t("storageFull");
 
       if (getTrack()?.uri === track.uri) {
         const position = Player.getProgress();
@@ -68,23 +74,24 @@ function start() {
         playback = followPlayback(outside ? result.segment.start : position, Date.now());
       }
       refresh();
-      Spicetify.showNotification("Kesit kaydedildi");
+      Spicetify.showNotification(t("saved"));
       return null;
     },
     removeSegment(track) {
-      if (!store.removeSegment(track.uri)) return STORAGE_FULL;
+      if (!store.removeSegment(track.uri)) return t("storageFull");
       refresh();
       return null;
     },
     changeSettings(changes) {
-      if (!store.updateSettings(changes)) return STORAGE_FULL;
+      if (!store.updateSettings(changes)) return t("storageFull");
       refresh();
       return null;
     },
   };
 
-  const button = new Spicetify.Playbar.Button("Kesit ve görünüm", ICON, () => {
-    Spicetify.PopupModal.display({ title: "Kesit ve görünüm", content: buildMenu(app), isLarge: true });
+  applyLanguage();
+  const button = new Spicetify.Playbar.Button(t("title"), ICON, () => {
+    Spicetify.PopupModal.display({ title: t("title"), content: buildMenu(app), isLarge: true });
   });
 
   setInterval(restorePlaybar, 1000);

@@ -9,15 +9,16 @@ const GIVE_UP_MS = 3000; // komut sonuç vermezse beklemeyi bırak
 const TRACK_EDGE_MS = 2000; // şarkının en başı / en sonu sayılan aralık
 const NATURAL_END_MS = 500; // bitişe bu kadar yakın son, şarkının kendi sonudur
 
+// Hata olursa error, i18n.js içindeki metnin anahtarıdır.
 export function validateSegment({ start, end, after }, duration) {
   if (!Number.isFinite(start) || !Number.isFinite(end)) {
-    return { ok: false, error: "Süreyi 1:23 biçiminde yaz." };
+    return { ok: false, error: "badTime" };
   }
   if (end > duration) {
-    return { ok: false, error: "Bitiş, şarkının süresinden uzun olamaz." };
+    return { ok: false, error: "endTooLate" };
   }
   if (end - start < MIN_LENGTH_MS) {
-    return { ok: false, error: "Bitiş, başlangıçtan en az 3 saniye sonra olmalı." };
+    return { ok: false, error: "tooShort" };
   }
   // Spicetify'da seek(1) "1 ms" değil "%100" demek. 0 ve 1 aynı sayılır.
   const safeStart = start <= 1 ? 0 : Math.round(start);
