@@ -156,3 +156,84 @@ test("duraklatılmışken elle sarılan yerden devam eder", () => {
   const result = step(state, { segment: NEXT, position: 180_100, duration: DURATION, now: 60_100 });
   assert.equal(result.command, null);
 });
+
+const SKIPS = { ...NEXT, skips: [{ start: 60_000, end: 80_000 }, { start: 100_000, end: 110_000 }] };
+
+test("atlanacak yerlerin üstünden geçer", () => {
+  const { commands } = play({ segment: SKIPS, ms: 200_000 });
+  assert.deepEqual(commands.map((c) => [c.type, c.to, c.at]), [
+    ["seek", 42_000, 0],
+    ["seek", 80_000, 60_000],
+    ["seek", 110_000, 100_000],
+    ["next", undefined, 178_000],
+  ]);
+});
+
+test("kesiti tekrar çalarken atlanacak yerleri her turda atlar", () => {
+  const { commands } = play({ segment: { ...SKIPS, after: "loop" }, ms: 225_000 });
+  assert.deepEqual(commands.map((c) => c.to), [42_000, 80_000, 110_000, 42_000, 80_000, 110_000, 42_000]);
+});
+
+test("başı ve sonu kesilmemiş şarkıda da atlar", () => {
+  const segment = { start: 0, end: DURATION, after: "next", skips: [{ start: 60_000, end: 80_000 }] };
+  assert.deepEqual(play({ segment, ms: 175_000 }).commands.map((c) => c.to), [80_000]);
+});
+
+test("kullanıcı elle atlanacak yere sararsa karışmaz", () => {
+  const { commands } = play({ segment: SKIPS, from: 70_000, ms: 5_000, state: followPlayback(50_000, 0) });
+  assert.deepEqual(commands, []);
+});
+
+test("atlama gecikirse aynı komutu tekrar göndermez", () => {
+  let state = followPlayback(59_900, 0);
+  const commands = [60_000, 60_100, 60_200, 80_050, 80_150].map((position, i) => {
+    const result = step(state, { segment: SKIPS, position, duration: DURATION, now: (i + 1) * 100 });
+    state = result.state;
+    return result.command?.to ?? null;
+  });
+  assert.deepEqual(commands, [80_000, null, null, null, null]);
+});
+
+test("şarkının ilk saniyelerindeki atlama kaçırılmaz", () => {
+  const segment = { start: 0, end: DURATION, after: "next", skips: [{ start: 1_000, end: 20_000 }] };
+  assert.deepEqual(play({ segment, ms: 10_000 }).commands.map((c) => c.to), [20_000]);
+});
+
+test("kesitin başına değen atlama başlangıcı ileri alır", () => {
+  const segment = { ...NEXT, skips: [{ start: 42_000, end: 50_000 }] };
+  assert.deepEqual(play({ segment, ms: 5_000 }).commands.map((c) => c.to), [50_000]);
+});
+
+test("kesitin sonuna değen atlama kesiti erken bitirir", () => {
+  const segment = { ...NEXT, skips: [{ start: 170_000, end: 178_000 }] };
+  const { commands } = play({ segment, ms: 200_000 });
+  assert.deepEqual(commands.map((c) => c.type), ["seek", "next"]);
+  assert.equal(commands[1].at, 170_000);
+});
+
+const validate = (skips, start = 42_000, end = 178_000) => validateSegment({ start, end, after: "next", skips }, DURATION);
+
+test("atlanacak yerler sıralanır ve üst üste binenler birleşir", () => {
+  const { segment } = validate([{ start: 100_000, end: 110_000 }, { start: 60_000, end: 80_000 }, { start: 75_000, end: 90_000 }]);
+  assert.deepEqual(segment.skips, [{ start: 60_000, end: 90_000 }, { start: 100_000, end: 110_000 }]);
+});
+
+test("kesitin dışında kalan atlamalar atılır, taşanlar kısalır", () => {
+  const { segment } = validate([{ start: 5_000, end: 20_000 }, { start: 30_000, end: 50_000 }]);
+  assert.deepEqual(segment.skips, [{ start: 42_000, end: 50_000 }]);
+});
+
+test("atlama yoksa kayda eklenmez", () => {
+  assert.equal(Object.hasOwn(validate([]).segment, "skips"), false);
+});
+
+test("hatalı atlamaları reddeder", () => {
+  assert.equal(validate([{ start: null, end: 50_000 }]).error, "badTime");
+  assert.equal(validate([{ start: 50_000, end: DURATION + 1 }]).error, "endTooLate");
+  assert.equal(validate([{ start: 50_000, end: 50_500 }]).error, "skipTooShort");
+  assert.equal(validate([{ start: 60_000, end: 50_000 }]).error, "skipTooShort");
+});
+
+test("dinlenecek yer bırakmayan atlamaları reddeder", () => {
+  assert.equal(validate([{ start: 43_000, end: 177_000 }]).error, "nothingLeft");
+});

@@ -20,6 +20,10 @@ const TEXT = {
     setEnd: "Sonu buraya",
     hearStart: "Başı dinle",
     hearEnd: "Son 3 saniyeyi dinle",
+    skips: "Atlanacak yerler",
+    skipsHint: "Kesitin içinde çalmasını istemediğin yerler, örneğin uzun bir konuşma.",
+    addSkip: "Atlanacak yer ekle",
+    removeSkip: "Kaldır",
     whenDone: "Kesit bitince",
     playNext: "Sonraki şarkıya geç",
     loop: "Başa dön, tekrar çal",
@@ -44,6 +48,8 @@ const TEXT = {
     badTime: "Süreyi 1:23 biçiminde yaz.",
     endTooLate: "Bitiş, şarkının süresinden uzun olamaz.",
     tooShort: "Bitiş, başlangıçtan en az 3 saniye sonra olmalı.",
+    skipTooShort: "Atlanacak yer en az 1 saniye olmalı.",
+    nothingLeft: "Çalacak en az 3 saniye kalmalı. Atlanacak yerleri kısalt.",
     badImage: "Bu resim açılamadı. JPG, PNG veya WebP dene.",
     storageFull: "Kaydedilemedi: Spotify'ın deposu dolu olabilir.",
   },
@@ -61,6 +67,10 @@ const TEXT = {
     setEnd: "End here",
     hearStart: "Hear the start",
     hearEnd: "Hear the last 3 seconds",
+    skips: "Parts to skip",
+    skipsHint: "Parts inside the section you don't want to hear, like a long talking bit.",
+    addSkip: "Add a part to skip",
+    removeSkip: "Remove",
     whenDone: "When the section ends",
     playNext: "Play the next song",
     loop: "Repeat the section",
@@ -85,6 +95,8 @@ const TEXT = {
     badTime: "Write the time like 1:23.",
     endTooLate: "The end can't be later than the end of the song.",
     tooShort: "The end must be at least 3 seconds after the start.",
+    skipTooShort: "A part to skip must be at least 1 second long.",
+    nothingLeft: "At least 3 seconds must be left to play. Make the skipped parts shorter.",
     badImage: "This picture couldn't be opened. Try a JPG, PNG or WebP file.",
     storageFull: "Couldn't save: Spotify's storage may be full.",
   },
@@ -137,6 +149,8 @@ function formatTime(ms) {
 // Bu sayede Spotify açmadan test edilebilir.
 
 const MIN_LENGTH_MS = 3000;
+const MIN_SKIP_MS = 1000;
+const JOIN_MS = 500; // bundan kısa aralıklar duyulmaz, birleştir
 
 const START_TOLERANCE_MS = 250; // başa bu kadar yakınsak sarmaya gerek yok
 const SETTLE_MS = 1500; // Spotify'ın yeni konumu bildirmesi için tanınan pay
@@ -146,8 +160,42 @@ const NATURAL_END_MS = 500; // bitişe bu kadar yakın son, şarkının kendi so
 const RESTART_MS = 1000; // "önceki" düğmesinden sonra konumun düştüğü aralık
 const DOUBLE_PRESS_MS = 3000; // iki basış bu kadar yakınsa önceki şarkı isteniyordur
 
+// Atlanacak yerleri sıralar, kesite sığdırır, üst üste binenleri birleştirir.
+function arrangeSkips(skips, start, end) {
+  const arranged = [];
+  for (const skip of [...skips].sort((a, b) => a.start - b.start)) {
+    const next = { start: Math.max(start, Math.round(skip.start)), end: Math.min(end, Math.round(skip.end)) };
+    if (next.end - next.start < JOIN_MS) continue;
+    const last = arranged.at(-1);
+    if (last && next.start - last.end < JOIN_MS) last.end = Math.max(last.end, next.end);
+    else arranged.push(next);
+  }
+  return arranged;
+}
+
+function leavesEnough(skips, start, end) {
+  return skips.reduce((left, skip) => left - (skip.end - skip.start), end - start) >= MIN_LENGTH_MS;
+}
+
+// Depodan ya da yedekten gelen listeyi ayıklar. Çalacak yer kalmıyorsa hiçbirini almaz.
+function cleanSkips(raw, start, end) {
+  if (!Array.isArray(raw)) return [];
+  const skips = arrangeSkips(raw.filter((s) => s && Number.isFinite(s.start) && Number.isFinite(s.end)), start, end);
+  return leavesEnough(skips, start, end) ? skips : [];
+}
+
+// Atlama kesitin başına ya da sonuna değiyorsa çalınan aralık o kadar kısalır.
+function playedRange({ start, end, skips = [] }) {
+  const range = { start, end };
+  if (skips.length > 0) {
+    if (skips[0].start - start < JOIN_MS) range.start = skips[0].end;
+    if (end - skips.at(-1).end < JOIN_MS) range.end = skips.at(-1).start;
+  }
+  return range;
+}
+
 // Hata olursa error, i18n.js içindeki metnin anahtarıdır.
-function validateSegment({ start, end, after }, duration) {
+function validateSegment({ start, end, after, skips = [] }, duration) {
   if (!Number.isFinite(start) || !Number.isFinite(end)) {
     return { ok: false, error: "badTime" };
   }
@@ -158,11 +206,17 @@ function validateSegment({ start, end, after }, duration) {
     return { ok: false, error: "tooShort" };
   }
   // Spicetify'da seek(1) "1 ms" değil "%100" demek. 0 ve 1 aynı sayılır.
-  const safeStart = start <= 1 ? 0 : Math.round(start);
-  return {
-    ok: true,
-    segment: { start: safeStart, end: Math.round(end), after: after === "loop" ? "loop" : "next" },
-  };
+  const segment = { start: start <= 1 ? 0 : Math.round(start), end: Math.round(end), after: after === "loop" ? "loop" : "next" };
+
+  for (const skip of skips) {
+    if (!Number.isFinite(skip.start) || !Number.isFinite(skip.end)) return { ok: false, error: "badTime" };
+    if (skip.end > duration) return { ok: false, error: "endTooLate" };
+    if (skip.end - skip.start < MIN_SKIP_MS) return { ok: false, error: "skipTooShort" };
+  }
+  const arranged = arrangeSkips(skips, segment.start, segment.end);
+  if (!leavesEnough(arranged, segment.start, segment.end)) return { ok: false, error: "nothingLeft" };
+  if (arranged.length > 0) segment.skips = arranged;
+  return { ok: true, segment };
 }
 
 // Yeni bir şarkı başladığındaki durum.
@@ -202,15 +256,22 @@ function step(state, { segment, position, duration, now }) {
   const wait = { state, command: null };
   if (!segment) return follow;
 
+  const { start, end: lastMoment } = playedRange(segment);
+  // Beklerken from noktasından buraya kadar çalındıysa, aradaki atlama ve bitiş kaçmasın.
+  const followFrom = (from) => {
+    const played = position >= from && position - from <= now - state.since + 1000;
+    return played ? { state: { ...follow.state, last: from, lastAt: state.since }, command: null } : follow;
+  };
+
   if (state.phase === "starting") {
-    if (position < segment.start - START_TOLERANCE_MS) return seekTo(segment.start, now);
+    if (position < start - START_TOLERANCE_MS) return seekTo(start, now);
     // İlk bildirimler önceki şarkının konumunu taşıyabilir, biraz bekle.
-    return now - state.since >= SETTLE_MS ? follow : wait;
+    return now - state.since >= SETTLE_MS ? followFrom(start) : wait;
   }
 
   if (state.phase === "seeking") {
     const arrived = Math.abs(position - state.target) <= SETTLE_MS;
-    return arrived || now - state.since >= GIVE_UP_MS ? follow : wait;
+    return arrived || now - state.since >= GIVE_UP_MS ? followFrom(state.target) : wait;
   }
 
   if (state.phase === "ending") {
@@ -228,28 +289,29 @@ function step(state, { segment, position, duration, now }) {
     return step(startPlayback(now), { segment, position, duration, now });
   }
 
-  if (isRestart(state, position) && position < segment.start - START_TOLERANCE_MS) {
+  if (isRestart(state, position) && position < start - START_TOLERANCE_MS) {
     // Kesitin başına dönünce konum hep ileride kalır, Spotify ikinci basışı da
     // "başa al" sayar. Önceki şarkıya biz geçmezsek düğme hep aynı şarkıda kalır.
     if (now - state.restartedAt <= DOUBLE_PRESS_MS) {
       return { state: { phase: "leaving", since: now }, command: { type: "back" } };
     }
-    const restart = seekTo(segment.start, now);
+    const restart = seekTo(start, now);
     return { ...restart, state: { ...restart.state, restartedAt: now } };
   }
 
-  const loops = segment.after === "loop";
-  const endsNaturally = segment.end >= duration - NATURAL_END_MS;
-  if (endsNaturally && !loops) return follow;
-
-  const end = Math.min(segment.end, duration - NATURAL_END_MS);
-  const crossedEnd = state.last < end && position >= end;
   // Konum geçen süreden çok ilerlediyse kullanıcı elle sarmıştır, karışma.
-  const playedThere = position - state.last <= now - state.lastAt + 1000;
-  if (!crossedEnd || !playedThere) return follow;
+  const playedHere = position - state.last <= now - state.lastAt + 1000;
+  const crossed = (point) => playedHere && state.last < point && position >= point;
 
-  if (loops) return seekTo(segment.start, now);
-  return { state: { phase: "ending", since: now }, command: { type: "next" } };
+  const loops = segment.after === "loop";
+  const endsNaturally = lastMoment >= duration - NATURAL_END_MS;
+  if ((loops || !endsNaturally) && crossed(Math.min(lastMoment, duration - NATURAL_END_MS))) {
+    if (loops) return seekTo(start, now);
+    return { state: { phase: "ending", since: now }, command: { type: "next" } };
+  }
+
+  const skip = segment.skips?.find((s) => crossed(s.start) && position < s.end);
+  return skip ? seekTo(skip.end, now) : follow;
 }
 
 // --- src/store.js ---
@@ -299,7 +361,11 @@ function cleanSegments(raw) {
     ([, s]) => s && Number.isFinite(s.start) && Number.isFinite(s.end) && s.start >= 0 && s.end > s.start,
   );
   return Object.fromEntries(
-    valid.map(([uri, s]) => [uri, { start: s.start, end: s.end, after: s.after === "loop" ? "loop" : "next" }]),
+    valid.map(([uri, s]) => {
+      const segment = { start: s.start, end: s.end, after: s.after === "loop" ? "loop" : "next" };
+      const skips = cleanSkips(s.skips, s.start, s.end);
+      return [uri, skips.length > 0 ? { ...segment, skips } : segment];
+    }),
   );
 }
 
@@ -559,7 +625,7 @@ function applyBackground(settings, cover) {
 }
 
 // --- src/marker.js ---
-// Kesiti Spotify'ın kendi ilerleme çubuğunda yeşil gösterir.
+// Kesiti Spotify'ın kendi ilerleme çubuğunda yeşil, atlanacak yerleri kırmızı gösterir.
 
 const TRACK_SELECTOR = '[data-testid="playback-progressbar"] .x-progressBar-progressBarTrack';
 
@@ -575,6 +641,8 @@ const MARKER_CSS = `
 }
 #kesit-marker::before { left: 0; }
 #kesit-marker::after { right: 0; }
+/* Çubuktan yüksektir, beyaz dolgu üstünden geçince de altından ve üstünden görünür. */
+#kesit-marker i { position: absolute; inset-block: -3px; border-radius: 1px; background: #ff5c6c; }
 `;
 
 // Kesitin çubuktaki yeri, yüzde olarak.
@@ -582,6 +650,12 @@ function markerPosition(segment, duration) {
   const percent = (ms) => Math.min(100, Math.max(0, (ms / duration) * 100));
   const left = percent(segment.start);
   return { left, width: percent(segment.end) - left };
+}
+
+// Atlanacak yerler işaretin içine çizilir, yüzdeler kesitin uzunluğuna göredir.
+function skipPositions({ start, end, skips = [] }) {
+  const percent = (ms) => (ms / (end - start)) * 100;
+  return skips.map((skip) => ({ left: percent(skip.start - start), width: percent(skip.end - skip.start) }));
 }
 
 function showMarker(segment, duration) {
@@ -610,6 +684,12 @@ function showMarker(segment, duration) {
   const { left, width } = markerPosition(segment, duration);
   marker.style.left = `${left}%`;
   marker.style.width = `${width}%`;
+  marker.replaceChildren(...skipPositions(segment).map((skip) => {
+    const part = document.createElement("i");
+    part.style.left = `${skip.left}%`;
+    part.style.width = `${skip.width}%`;
+    return part;
+  }));
 }
 
 // --- src/ui.js ---
@@ -640,6 +720,10 @@ const MENU_CSS = `
 .kesit :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .kesit .kesit-bar { position: relative; height: 8px; border-radius: 4px; background: #4d4d4d; }
 .kesit .kesit-range { position: absolute; inset-block: 0; border-radius: 4px; background: var(--spice-button, #1ed760); }
+.kesit .kesit-skip-range { position: absolute; inset-block: 0; background: #ff5c6c; }
+.kesit h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.kesit .kesit-skips { display: grid; gap: 10px; }
+.kesit .kesit-skips:empty { display: none; }
 .kesit input.kesit-seek {
   position: absolute; top: -8px; left: -8px; width: calc(100% + 16px); height: 24px; margin: 0;
   appearance: none; background: transparent; cursor: pointer;
@@ -696,6 +780,9 @@ function buildSegmentSection(app) {
   after.value = saved?.after ?? "next";
 
   const range = el("div", { className: "kesit-range" });
+  const skipRanges = el("div");
+  const skipList = el("div", { className: "kesit-skips" });
+  let skipRows = [];
   const seek = el("input", { type: "range", className: "kesit-seek", min: 0, max: track.duration, step: 100 });
   seek.setAttribute("aria-label", t("playhead"));
   const position = el("span", { className: "kesit-muted" });
@@ -703,20 +790,80 @@ function buildSegmentSection(app) {
   const remove = el("button", { type: "button", textContent: t("remove"), hidden: !saved });
 
   // Süre onda bire yuvarlanarak gösterildiği için bitiş, şarkıyı biraz aşabilir.
+  function readEnd(input) {
+    const ms = parseTime(input.value);
+    const overshoot = ms !== null && ms > track.duration && ms - track.duration < 1000;
+    return overshoot ? track.duration : ms;
+  }
+
   function readTimes() {
-    const endMs = parseTime(end.value);
-    const overshoot = endMs !== null && endMs > track.duration && endMs - track.duration < 1000;
-    return { start: parseTime(start.value), end: overshoot ? track.duration : endMs, after: after.value };
+    return {
+      start: parseTime(start.value),
+      end: readEnd(end),
+      after: after.value,
+      skips: skipRows.map((row) => ({ start: parseTime(row.start.value), end: readEnd(row.end) })),
+    };
+  }
+
+  function placeOnBar(node, from, to) {
+    node.hidden = from === null || to === null || from >= to;
+    if (node.hidden) return;
+    node.style.left = `${(from / track.duration) * 100}%`;
+    node.style.right = `${Math.max(0, 100 - (to / track.duration) * 100)}%`;
   }
 
   function drawRange() {
     const times = readTimes();
-    const valid = times.start !== null && times.end !== null && times.start < times.end;
-    range.hidden = !valid;
-    if (!valid) return;
-    range.style.left = `${(times.start / track.duration) * 100}%`;
-    range.style.right = `${Math.max(0, 100 - (times.end / track.duration) * 100)}%`;
+    placeOnBar(range, times.start, times.end);
+    skipRanges.replaceChildren(...times.skips.map((skip) => {
+      const part = el("div", { className: "kesit-skip-range" });
+      placeOnBar(part, skip.start, skip.end);
+      return part;
+    }));
   }
+
+  function addSkipRow(from, to) {
+    const row = {
+      start: el("input", { type: "text", value: formatTime(from), oninput: drawRange }),
+      end: el("input", { type: "text", value: formatTime(to), oninput: drawRange }),
+    };
+    row.node = el("div", { className: "kesit-row" },
+      field(t("start"), row.start),
+      el("button", { type: "button", textContent: t("setStart"), onclick: () => takePosition(row.start) }),
+      field(t("end"), row.end),
+      el("button", { type: "button", textContent: t("setEnd"), onclick: () => takePosition(row.end) }),
+      el("button", {
+        type: "button",
+        textContent: t("removeSkip"),
+        onclick: () => {
+          skipRows = skipRows.filter((other) => other !== row);
+          row.node.remove();
+          addSkip.focus();
+          drawRange();
+        },
+      }));
+    skipRows.push(row);
+    skipList.append(row.node);
+    return row;
+  }
+
+  function showSkips(skips = []) {
+    skipRows = [];
+    skipList.replaceChildren();
+    for (const skip of skips) addSkipRow(skip.start, skip.end);
+    drawRange();
+  }
+
+  // Yeni satır dinlenen yerden başlar, 10 saniye sürer.
+  const addSkip = el("button", {
+    type: "button",
+    textContent: t("addSkip"),
+    onclick: () => {
+      const from = Math.min(currentPosition(), Math.max(0, track.duration - 10_000));
+      addSkipRow(from, Math.min(from + 10_000, track.duration)).start.focus();
+      drawRange();
+    },
+  });
 
   // Sürüklerken ve Spotify yeni yere varana dek işaret kullanıcının bıraktığı yerde kalır.
   let dragging = false;
@@ -770,7 +917,9 @@ function buildSegmentSection(app) {
 
   function save() {
     error.textContent = app.saveSegment(track, readTimes()) ?? "";
-    if (!error.textContent) remove.hidden = false;
+    if (error.textContent) return;
+    remove.hidden = false;
+    showSkips(app.store.getSegment(track.uri).skips); // birleşen ya da kısalan yerler görünsün
   }
 
   start.oninput = drawRange;
@@ -781,14 +930,14 @@ function buildSegmentSection(app) {
     start.value = formatTime(0);
     end.value = formatTime(track.duration);
     remove.hidden = true;
-    drawRange();
+    showSkips();
   };
-  drawRange();
+  showSkips(saved?.skips);
 
   const node = el("section", {},
     el("h2", { textContent: t("segment") }),
     el("p", {}, el("strong", { textContent: track.name }), " ", position),
-    el("div", { className: "kesit-bar" }, range, seek),
+    el("div", { className: "kesit-bar" }, range, skipRanges, seek),
     el("div", { className: "kesit-row" },
       field(t("start"), start),
       el("button", { type: "button", textContent: t("setStart"), onclick: () => takePosition(start) }),
@@ -804,6 +953,10 @@ function buildSegmentSection(app) {
           listenFrom(endMs === null ? null : endMs - 3000);
         },
       })),
+    el("h3", { textContent: t("skips") }),
+    el("p", { className: "kesit-muted", textContent: t("skipsHint") }),
+    skipList,
+    el("div", { className: "kesit-row" }, addSkip),
     el("div", { className: "kesit-row" }, field(t("whenDone"), after)),
     error,
     el("div", { className: "kesit-row" },
@@ -985,8 +1138,9 @@ function start() {
 
       if (getTrack()?.uri === track.uri) {
         const position = Player.getProgress();
-        const outside = position < result.segment.start || position >= result.segment.end;
-        if (outside && store.getSettings().enabled) app.seek(result.segment.start);
+        const range = playedRange(result.segment);
+        const outside = position < range.start || position >= range.end;
+        if (outside && store.getSettings().enabled) app.seek(range.start);
         else playback = followPlayback(position, Date.now());
       }
       refresh();

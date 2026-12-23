@@ -29,6 +29,10 @@ const MENU_CSS = `
 .kesit :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .kesit .kesit-bar { position: relative; height: 8px; border-radius: 4px; background: #4d4d4d; }
 .kesit .kesit-range { position: absolute; inset-block: 0; border-radius: 4px; background: var(--spice-button, #1ed760); }
+.kesit .kesit-skip-range { position: absolute; inset-block: 0; background: #ff5c6c; }
+.kesit h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.kesit .kesit-skips { display: grid; gap: 10px; }
+.kesit .kesit-skips:empty { display: none; }
 .kesit input.kesit-seek {
   position: absolute; top: -8px; left: -8px; width: calc(100% + 16px); height: 24px; margin: 0;
   appearance: none; background: transparent; cursor: pointer;
@@ -85,6 +89,9 @@ function buildSegmentSection(app) {
   after.value = saved?.after ?? "next";
 
   const range = el("div", { className: "kesit-range" });
+  const skipRanges = el("div");
+  const skipList = el("div", { className: "kesit-skips" });
+  let skipRows = [];
   const seek = el("input", { type: "range", className: "kesit-seek", min: 0, max: track.duration, step: 100 });
   seek.setAttribute("aria-label", t("playhead"));
   const position = el("span", { className: "kesit-muted" });
@@ -92,20 +99,80 @@ function buildSegmentSection(app) {
   const remove = el("button", { type: "button", textContent: t("remove"), hidden: !saved });
 
   // Süre onda bire yuvarlanarak gösterildiği için bitiş, şarkıyı biraz aşabilir.
+  function readEnd(input) {
+    const ms = parseTime(input.value);
+    const overshoot = ms !== null && ms > track.duration && ms - track.duration < 1000;
+    return overshoot ? track.duration : ms;
+  }
+
   function readTimes() {
-    const endMs = parseTime(end.value);
-    const overshoot = endMs !== null && endMs > track.duration && endMs - track.duration < 1000;
-    return { start: parseTime(start.value), end: overshoot ? track.duration : endMs, after: after.value };
+    return {
+      start: parseTime(start.value),
+      end: readEnd(end),
+      after: after.value,
+      skips: skipRows.map((row) => ({ start: parseTime(row.start.value), end: readEnd(row.end) })),
+    };
+  }
+
+  function placeOnBar(node, from, to) {
+    node.hidden = from === null || to === null || from >= to;
+    if (node.hidden) return;
+    node.style.left = `${(from / track.duration) * 100}%`;
+    node.style.right = `${Math.max(0, 100 - (to / track.duration) * 100)}%`;
   }
 
   function drawRange() {
     const times = readTimes();
-    const valid = times.start !== null && times.end !== null && times.start < times.end;
-    range.hidden = !valid;
-    if (!valid) return;
-    range.style.left = `${(times.start / track.duration) * 100}%`;
-    range.style.right = `${Math.max(0, 100 - (times.end / track.duration) * 100)}%`;
+    placeOnBar(range, times.start, times.end);
+    skipRanges.replaceChildren(...times.skips.map((skip) => {
+      const part = el("div", { className: "kesit-skip-range" });
+      placeOnBar(part, skip.start, skip.end);
+      return part;
+    }));
   }
+
+  function addSkipRow(from, to) {
+    const row = {
+      start: el("input", { type: "text", value: formatTime(from), oninput: drawRange }),
+      end: el("input", { type: "text", value: formatTime(to), oninput: drawRange }),
+    };
+    row.node = el("div", { className: "kesit-row" },
+      field(t("start"), row.start),
+      el("button", { type: "button", textContent: t("setStart"), onclick: () => takePosition(row.start) }),
+      field(t("end"), row.end),
+      el("button", { type: "button", textContent: t("setEnd"), onclick: () => takePosition(row.end) }),
+      el("button", {
+        type: "button",
+        textContent: t("removeSkip"),
+        onclick: () => {
+          skipRows = skipRows.filter((other) => other !== row);
+          row.node.remove();
+          addSkip.focus();
+          drawRange();
+        },
+      }));
+    skipRows.push(row);
+    skipList.append(row.node);
+    return row;
+  }
+
+  function showSkips(skips = []) {
+    skipRows = [];
+    skipList.replaceChildren();
+    for (const skip of skips) addSkipRow(skip.start, skip.end);
+    drawRange();
+  }
+
+  // Yeni satır dinlenen yerden başlar, 10 saniye sürer.
+  const addSkip = el("button", {
+    type: "button",
+    textContent: t("addSkip"),
+    onclick: () => {
+      const from = Math.min(currentPosition(), Math.max(0, track.duration - 10_000));
+      addSkipRow(from, Math.min(from + 10_000, track.duration)).start.focus();
+      drawRange();
+    },
+  });
 
   // Sürüklerken ve Spotify yeni yere varana dek işaret kullanıcının bıraktığı yerde kalır.
   let dragging = false;
@@ -159,7 +226,9 @@ function buildSegmentSection(app) {
 
   function save() {
     error.textContent = app.saveSegment(track, readTimes()) ?? "";
-    if (!error.textContent) remove.hidden = false;
+    if (error.textContent) return;
+    remove.hidden = false;
+    showSkips(app.store.getSegment(track.uri).skips); // birleşen ya da kısalan yerler görünsün
   }
 
   start.oninput = drawRange;
@@ -170,14 +239,14 @@ function buildSegmentSection(app) {
     start.value = formatTime(0);
     end.value = formatTime(track.duration);
     remove.hidden = true;
-    drawRange();
+    showSkips();
   };
-  drawRange();
+  showSkips(saved?.skips);
 
   const node = el("section", {},
     el("h2", { textContent: t("segment") }),
     el("p", {}, el("strong", { textContent: track.name }), " ", position),
-    el("div", { className: "kesit-bar" }, range, seek),
+    el("div", { className: "kesit-bar" }, range, skipRanges, seek),
     el("div", { className: "kesit-row" },
       field(t("start"), start),
       el("button", { type: "button", textContent: t("setStart"), onclick: () => takePosition(start) }),
@@ -193,6 +262,10 @@ function buildSegmentSection(app) {
           listenFrom(endMs === null ? null : endMs - 3000);
         },
       })),
+    el("h3", { textContent: t("skips") }),
+    el("p", { className: "kesit-muted", textContent: t("skipsHint") }),
+    skipList,
+    el("div", { className: "kesit-row" }, addSkip),
     el("div", { className: "kesit-row" }, field(t("whenDone"), after)),
     error,
     el("div", { className: "kesit-row" },

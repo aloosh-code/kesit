@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { backgroundCss, coverUrl } from "../src/background.js";
 import { isChristmasOn, makeSnowflake } from "../src/christmas.js";
-import { markerPosition } from "../src/marker.js";
+import { markerPosition, skipPositions } from "../src/marker.js";
 import { cleanSettings, createStore, DEFAULT_SETTINGS, MIN_DIM } from "../src/store.js";
 import { formatTime, parseTime } from "../src/time.js";
 
@@ -117,4 +117,24 @@ test("Spotify kapak adresini tarayıcının açabileceği adrese çevirir", () =
   assert.equal(coverUrl(track("spotify:image:ab12")), "https://i.scdn.co/image/ab12");
   assert.equal(coverUrl(track('https://x.test/") evil')), "");
   assert.equal(coverUrl(null), "");
+});
+
+test("atlanacak yerler saklanır, bozuk olanlar ayıklanır", () => {
+  const storage = memoryStorage({
+    "kesit:segments": JSON.stringify({
+      a: { start: 0, end: 60_000, after: "next", skips: [{ start: 9_000, end: 12_000 }, { start: 8, end: 2 }, null, "x"] },
+      b: { start: 0, end: 60_000, after: "next", skips: "bozuk" },
+      c: { start: 0, end: 60_000, after: "next", skips: [{ start: 0, end: 60_000 }] },
+    }),
+  });
+  const store = createStore(storage);
+  assert.deepEqual(store.getSegment("a").skips, [{ start: 9_000, end: 12_000 }]);
+  assert.equal(store.getSegment("b").skips, undefined);
+  assert.equal(store.getSegment("c").skips, undefined); // hiç ses kalmazdı
+});
+
+test("atlanacak yerler işaretin içinde doğru yere düşer", () => {
+  const segment = { start: 20_000, end: 60_000, skips: [{ start: 30_000, end: 40_000 }] };
+  assert.deepEqual(skipPositions(segment), [{ left: 25, width: 25 }]);
+  assert.deepEqual(skipPositions({ start: 0, end: 10 }), []);
 });

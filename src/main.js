@@ -3,7 +3,7 @@ import { applyBackground, coverUrl } from "./background.js";
 import { applyChristmas } from "./christmas.js";
 import { pickLanguage, setLanguage, t } from "./i18n.js";
 import { showMarker } from "./marker.js";
-import { followPlayback, resumePlayback, seekingTo, startPlayback, step, validateSegment } from "./segment.js";
+import { followPlayback, playedRange, resumePlayback, seekingTo, startPlayback, step, validateSegment } from "./segment.js";
 import { createStore } from "./store.js";
 import { buildMenu } from "./ui.js";
 
@@ -73,8 +73,9 @@ function start() {
 
       if (getTrack()?.uri === track.uri) {
         const position = Player.getProgress();
-        const outside = position < result.segment.start || position >= result.segment.end;
-        if (outside && store.getSettings().enabled) app.seek(result.segment.start);
+        const range = playedRange(result.segment);
+        const outside = position < range.start || position >= range.end;
+        if (outside && store.getSettings().enabled) app.seek(range.start);
         else playback = followPlayback(position, Date.now());
       }
       refresh();
