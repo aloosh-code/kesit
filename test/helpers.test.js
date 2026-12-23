@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { backgroundCss, coverUrl } from "../src/background.js";
+import { isChristmasOn, makeSnowflake } from "../src/christmas.js";
+import { markerPosition } from "../src/marker.js";
+import { cleanSettings, createStore, DEFAULT_SETTINGS, MIN_DIM } from "../src/store.js";
+import { formatTime, parseTime } from "../src/time.js";
+
+function memoryStorage(initial = {}) {
+  const data = { ...initial };
+  return { get: (key) => data[key] ?? null, set: (key, value) => { data[key] = value; } };
+}
+
+test("süre metnini okur", () => {
+  assert.equal(parseTime("1:23"), 83_000);
+  assert.equal(parseTime(" 1:23,5 "), 83_500);
+  assert.equal(parseTime("83"), 83_000);
+  assert.equal(parseTime("1:02:03"), 3_723_000);
+});
+
+test("hatalı süre metnini reddeder", () => {
+  for (const text of ["", "abc", "1:75", "-5", "1:2:3:4", "1:", ":30", "1:99:00"]) {
+    assert.equal(parseTime(text), null, text);
+  }
+});
+
+test("yazılan süre geri okununca aynı kalır", () => {
+  for (const ms of [0, 5_000, 59_900, 83_500, 600_000, 3_723_000]) {
+    assert.equal(parseTime(formatTime(ms)), ms);
+  }
+});
+
+test("kesit kaydedilir, yeniden açılınca durur, silinir", () => {
+  const storage = memoryStorage();
+  const segment = { start: 1000, end: 9000, after: "loop" };
+  assert.equal(createStore(storage).setSegment("spotify:track:a", segment), true);
+
+  const reopened = createStore(storage);
+  assert.deepEqual(reopened.getSegment("spotify:track:a"), segment);
+  reopened.removeSegment("spotify:track:a");
+  assert.equal(createStore(storage).getSegment("spotify:track:a"), null);
+});
+
+test("bozuk depo verisi uygulamayı düşürmez", () => {
+  const store = createStore(memoryStorage({
+    "kesit:segments": '{"a":{"start":5,"end":1},"b":null,"c":{"start":0,"end":9000}}',
+    "kesit:settings": "{bozuk",
+  }));
+  assert.equal(store.getSegment("a"), null);
+  assert.equal(store.getSegment("b"), null);
+  assert.equal(store.getSegment("c").after, "next");
+  assert.equal(store.getSegment("toString"), null);
+  assert.deepEqual(store.getSettings(), DEFAULT_SETTINGS);
+});
+
+test("depo doluysa false döner ve eski ayar kalır", () => {
+  const store = createStore({ get: () => null, set: () => { throw new Error("dolu"); } });
+  assert.equal(store.updateSettings({ dim: 10 }), false);
+  assert.equal(store.getSettings().dim, DEFAULT_SETTINGS.dim);
+});
+
+test("kesit ilerleme çubuğunda doğru yere düşer", () => {
+  assert.deepEqual(markerPosition({ start: 15_000, end: 30_000 }, 60_000), { left: 25, width: 25 });
+  assert.deepEqual(markerPosition({ start: 30_000, end: 90_000 }, 60_000), { left: 50, width: 50 });
+});
+
+test("arka plan kapalıyken CSS üretmez", () => {
+  assert.equal(backgroundCss(DEFAULT_SETTINGS, "", false), "");
+});
+
+test("arka plan ayarları CSS'e yansır", () => {
+  const css = backgroundCss({ ...DEFAULT_SETTINGS, background: "cover", dim: 40, blur: 8 }, "https://x.test/a.jpg");
+  assert.match(css, /url\("https:\/\/x\.test\/a\.jpg"\)/);
+  assert.match(css, /rgba\(18, 18, 18, 0\.4\)/);
+  assert.match(css, /blur\(8px\)/);
+});
+
+test("Noel teması seçilmediyse sadece aralıkta açık", () => {
+  const december = new Date(2026, 11, 24);
+  const july = new Date(2026, 6, 1);
+  assert.equal(isChristmasOn(cleanSettings({}), december), true);
+  assert.equal(isChristmasOn(cleanSettings({}), july), false);
+  assert.equal(isChristmasOn(cleanSettings({ christmas: false }), december), false);
+  assert.equal(isChristmasOn(cleanSettings({ christmas: true }), july), true);
+});
+
+test("Noel gecesi, sadece başka arka plan seçilmediyse gelir", () => {
+  assert.match(backgroundCss(DEFAULT_SETTINGS, "", true), /radial-gradient\(circle at 15%/);
+  const color = backgroundCss({ ...DEFAULT_SETTINGS, background: "color" }, "", true);
+  assert.doesNotMatch(color, /circle at 15%/);
+});
+
+test("koyuluk okunmayacak kadar düşürülemez", () => {
+  assert.equal(cleanSettings({ dim: 0 }).dim, MIN_DIM);
+  const css = backgroundCss({ ...DEFAULT_SETTINGS, background: "cover", dim: MIN_DIM }, "https://x.test/a.jpg");
+  assert.match(css, /now-playing-bar \{ background: rgba\(0, 0, 0, 0\.6\)/);
+});
+
+test("kar taneleri geçerli CSS değerleri üretir", () => {
+  for (const random of [() => 0, () => 0.999, Math.random]) {
+    const flake = makeSnowflake(random);
+    assert.match(flake.left, /^\d+(\.\d)?%$/);
+    assert.match(flake.delay, /^-\d+(\.\d)?s$/);
+    assert.ok(parseFloat(flake.duration) >= 9);
+  }
+});
+
+test("ayarlara CSS kodu sızdırılamaz", () => {
+  const store = createStore(memoryStorage());
+  store.updateSettings({ color: "red;} body{display:none", image: 'data:image/png;base64,x") } *{' });
+  assert.equal(store.getSettings().color, DEFAULT_SETTINGS.color);
+  assert.equal(store.getSettings().image, "");
+});
+
+test("Spotify kapak adresini tarayıcının açabileceği adrese çevirir", () => {
+  const track = (image_url) => ({ metadata: { image_url } });
+  assert.equal(coverUrl(track("spotify:image:ab12")), "https://i.scdn.co/image/ab12");
+  assert.equal(coverUrl(track('https://x.test/") evil')), "");
+  assert.equal(coverUrl(null), "");
+});

@@ -1,0 +1,123 @@
+// Giriş noktası: kesme mantığını, depoyu ve menüyü Spicetify'a bağlar.
+import { applyBackground, coverUrl } from "./background.js";
+import { applyChristmas } from "./christmas.js";
+import { showMarker } from "./marker.js";
+import { followPlayback, startPlayback, step, validateSegment } from "./segment.js";
+import { createStore } from "./store.js";
+import { buildMenu } from "./ui.js";
+
+const ICON =
+  '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 2.5H2v11h2M12 2.5h2v11h-2M5 8h6"/></svg>';
+const STORAGE_FULL = "Kaydedilemedi: Spotify'ın deposu dolu olabilir.";
+
+function start() {
+  const { Player } = Spicetify;
+  const store = createStore(Spicetify.LocalStorage);
+  let playback = startPlayback(Date.now());
+
+  function getTrack() {
+    const item = Player.data?.item;
+    const duration = Player.getDuration();
+    if (!item?.uri || !(duration > 0)) return null;
+    return { uri: item.uri, name: item.name || item.metadata?.title || "Adsız şarkı", duration };
+  }
+
+  function refresh() {
+    const track = getTrack();
+    button.active = Boolean(track && store.getSegment(track.uri));
+    applyBackground(store.getSettings(), coverUrl(Player.data?.item));
+    applyChristmas(store.getSettings());
+    drawMarker();
+  }
+
+  function drawMarker() {
+    const track = getTrack();
+    const segment = track && store.getSettings().enabled ? store.getSegment(track.uri) : null;
+    showMarker(segment, track?.duration);
+  }
+
+  // Spotify çubukları yeniden oluşturursa eklediğimiz parçalar silinir, geri koy.
+  function restorePlaybar() {
+    if (!button.element.isConnected) {
+      document.querySelector(".main-nowPlayingBar-extraControls")?.prepend(button.element);
+    }
+    applyChristmas(store.getSettings());
+    drawMarker();
+  }
+
+  const app = {
+    store,
+    getTrack,
+    getPosition: () => Player.getProgress(),
+    // seek(1) "%100" demek olduğu için çok küçük değerleri sıfıra çek.
+    seek: (ms) => Player.seek(ms <= 1 ? 0 : Math.round(ms)),
+    play: () => {
+      if (!Player.isPlaying()) Player.play();
+    },
+
+    // Aşağıdakiler hata metni döndürür, sorun yoksa null.
+    saveSegment(track, input) {
+      const result = validateSegment(input, track.duration);
+      if (!result.ok) return result.error;
+      if (!store.setSegment(track.uri, result.segment)) return STORAGE_FULL;
+
+      if (getTrack()?.uri === track.uri) {
+        const position = Player.getProgress();
+        const outside = position < result.segment.start || position >= result.segment.end;
+        if (outside && store.getSettings().enabled) Player.seek(result.segment.start);
+        playback = followPlayback(outside ? result.segment.start : position, Date.now());
+      }
+      refresh();
+      Spicetify.showNotification("Kesit kaydedildi");
+      return null;
+    },
+    removeSegment(track) {
+      if (!store.removeSegment(track.uri)) return STORAGE_FULL;
+      refresh();
+      return null;
+    },
+    changeSettings(changes) {
+      if (!store.updateSettings(changes)) return STORAGE_FULL;
+      refresh();
+      return null;
+    },
+  };
+
+  const button = new Spicetify.Playbar.Button("Kesit ve görünüm", ICON, () => {
+    Spicetify.PopupModal.display({ title: "Kesit ve görünüm", content: buildMenu(app), isLarge: true });
+  });
+
+  setInterval(restorePlaybar, 1000);
+
+  Player.addEventListener("songchange", () => {
+    playback = startPlayback(Date.now());
+    refresh();
+  });
+
+  // Duraklatılınca ilerleme bildirimi kesilir. Dönüşte saati yeniden kur,
+  // yoksa duraklamada yapılan elle sarma "çalarak geçildi" sanılır.
+  Player.addEventListener("onplaypause", () => {
+    if (playback.phase === "playing") playback = followPlayback(Player.getProgress(), Date.now());
+  });
+
+  Player.addEventListener("onprogress", (event) => {
+    const track = getTrack();
+    if (!track) return;
+
+    const segment = store.getSettings().enabled ? store.getSegment(track.uri) : null;
+    const result = step(playback, { segment, position: event.data, duration: track.duration, now: Date.now() });
+    playback = result.state;
+    if (result.command?.type === "seek") Player.seek(result.command.to);
+    if (result.command?.type === "next") Player.next();
+  });
+
+  refresh();
+}
+
+// Spotify açılırken Spicetify parçaları sırayla yüklenir, hepsi hazır olana dek bekle.
+(function waitForSpicetify() {
+  const s = globalThis.Spicetify;
+  const ready = s?.Player?.data && s.LocalStorage && s.Playbar?.Button && s.PopupModal && s.showNotification;
+  if (ready && document.body) start();
+  else setTimeout(waitForSpicetify, 200);
+})();

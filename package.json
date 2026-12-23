@@ -1,0 +1,16 @@
+{
+  "name": "kesit",
+  "version": "0.1.0",
+  "description": "Spicetify eklentisi: şarkıların istediğin bölümünü dinle, arka planı özelleştir.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

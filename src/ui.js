@@ -1,0 +1,294 @@
+// Eklenti menüsü. Şarkı adları textContent ile yazılır, HTML olarak yorumlanmaz.
+import { isChristmasOn } from "./christmas.js";
+import { MIN_DIM } from "./store.js";
+import { formatTime, parseTime } from "./time.js";
+
+const MAX_IMAGE_SIDE = 1920;
+
+const MENU_CSS = `
+.kesit { display: grid; gap: 28px; font-size: 14px; color: var(--spice-text, #fff); }
+.kesit section { display: grid; gap: 14px; }
+.kesit h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.kesit p { margin: 0; }
+.kesit .kesit-muted { color: var(--spice-subtext, #b3b3b3); }
+.kesit .kesit-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.kesit label { display: grid; gap: 6px; }
+.kesit label.kesit-check { display: flex; align-items: center; gap: 8px; }
+.kesit input[type="text"], .kesit select {
+  height: 36px; box-sizing: border-box; padding: 0 10px; font: inherit; color: inherit;
+  background: #2a2a2a; border: 1px solid #727272; border-radius: 4px;
+}
+.kesit input[type="text"] { width: 96px; font-variant-numeric: tabular-nums; }
+.kesit input[type="range"] { width: 180px; accent-color: var(--spice-button, #1ed760); }
+.kesit button {
+  height: 36px; padding: 0 16px; font: inherit; font-weight: 700; cursor: pointer;
+  color: inherit; background: transparent; border: 1px solid #727272; border-radius: 18px;
+}
+.kesit button.kesit-primary { color: #000; background: var(--spice-button, #1ed760); border-color: transparent; }
+.kesit :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.kesit .kesit-bar { position: relative; height: 8px; border-radius: 4px; background: #4d4d4d; }
+.kesit .kesit-range { position: absolute; inset-block: 0; border-radius: 4px; background: var(--spice-button, #1ed760); }
+.kesit input.kesit-seek {
+  position: absolute; top: -8px; left: -8px; width: calc(100% + 16px); height: 24px; margin: 0;
+  appearance: none; background: transparent; cursor: pointer;
+}
+.kesit input.kesit-seek::-webkit-slider-runnable-track { background: transparent; }
+.kesit input.kesit-seek::-webkit-slider-thumb {
+  appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #000;
+}
+.kesit .kesit-error { min-height: 20px; color: #ff8a94; }
+.kesit [hidden] { display: none; }
+`;
+
+function el(tag, props = {}, ...children) {
+  const { className, ...rest } = props;
+  const node = Object.assign(document.createElement(tag), rest);
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+}
+
+function field(text, control) {
+  return el("label", {}, el("span", { textContent: text }), control);
+}
+
+// Büyük fotoğraf depoya sığmaz, kaydetmeden önce küçült.
+async function shrinkImage(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = el("canvas", {
+    width: Math.round(bitmap.width * scale),
+    height: Math.round(bitmap.height * scale),
+  });
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.82);
+}
+
+function buildSegmentSection(app) {
+  const track = app.getTrack();
+  if (!track) {
+    return {
+      node: el("section", {}, el("h2", { textContent: "Kesit" }),
+        el("p", { className: "kesit-muted", textContent: "Önce bir şarkı çal, sonra bu menüyü aç." })),
+      update() {},
+    };
+  }
+
+  const saved = app.store.getSegment(track.uri);
+  const start = el("input", { type: "text", value: formatTime(saved?.start ?? 0) });
+  const end = el("input", { type: "text", value: formatTime(saved?.end ?? track.duration) });
+  const after = el("select", {},
+    el("option", { value: "next", textContent: "Sonraki şarkıya geç" }),
+    el("option", { value: "loop", textContent: "Başa dön, tekrar çal" }));
+  after.value = saved?.after ?? "next";
+
+  const range = el("div", { className: "kesit-range" });
+  const seek = el("input", { type: "range", className: "kesit-seek", min: 0, max: track.duration, step: 100 });
+  seek.setAttribute("aria-label", "Dinlenen yer");
+  const position = el("span", { className: "kesit-muted" });
+  const error = el("p", { className: "kesit-error", role: "alert" });
+  const remove = el("button", { type: "button", textContent: "Kesiti sil", hidden: !saved });
+
+  // Süre onda bire yuvarlanarak gösterildiği için bitiş, şarkıyı biraz aşabilir.
+  function readTimes() {
+    const endMs = parseTime(end.value);
+    const overshoot = endMs !== null && endMs > track.duration && endMs - track.duration < 1000;
+    return { start: parseTime(start.value), end: overshoot ? track.duration : endMs, after: after.value };
+  }
+
+  function drawRange() {
+    const times = readTimes();
+    const valid = times.start !== null && times.end !== null && times.start < times.end;
+    range.hidden = !valid;
+    if (!valid) return;
+    range.style.left = `${(times.start / track.duration) * 100}%`;
+    range.style.right = `${Math.max(0, 100 - (times.end / track.duration) * 100)}%`;
+  }
+
+  // Sürüklerken ve Spotify yeni yere varana dek işaret kullanıcının bıraktığı yerde kalır.
+  let dragging = false;
+  let target = null;
+  let targetAt = 0;
+
+  function currentPosition() {
+    if (dragging) return Number(seek.value);
+    const real = app.getPosition();
+    if (target !== null && (Math.abs(real - target) < 1000 || Date.now() - targetAt > 2000)) target = null;
+    return target ?? real;
+  }
+
+  function showPosition() {
+    const ms = currentPosition();
+    if (!dragging) seek.value = ms;
+    position.textContent = `${formatTime(ms)} / ${formatTime(track.duration)}`;
+  }
+
+  seek.oninput = () => {
+    dragging = true;
+    showPosition();
+  };
+  // Son 2 saniyeye sarmak şarkıyı hemen bitirirdi.
+  function jumpTo(ms) {
+    target = Math.max(0, Math.min(ms, track.duration - 2000));
+    targetAt = Date.now();
+    dragging = false;
+    app.seek(target);
+    showPosition();
+  }
+  seek.onchange = () => jumpTo(Number(seek.value));
+
+  // Seçilen yeri kaydetmeden duymak için.
+  function listenFrom(ms) {
+    if (ms === null || app.getTrack()?.uri !== track.uri) return;
+    jumpTo(ms);
+    app.play();
+  }
+
+  // Menü açıkken şarkı değişmiş olabilir, başka şarkının konumunu alma.
+  function takePosition(input) {
+    if (app.getTrack()?.uri !== track.uri) {
+      error.textContent = "Şarkı değişti. Yeni şarkı için menüyü kapatıp aç.";
+      return;
+    }
+    input.value = formatTime(currentPosition());
+    error.textContent = "";
+    drawRange();
+  }
+
+  function save() {
+    error.textContent = app.saveSegment(track, readTimes()) ?? "";
+    if (!error.textContent) remove.hidden = false;
+  }
+
+  start.oninput = drawRange;
+  end.oninput = drawRange;
+  remove.onclick = () => {
+    error.textContent = app.removeSegment(track) ?? "";
+    if (error.textContent) return;
+    start.value = formatTime(0);
+    end.value = formatTime(track.duration);
+    remove.hidden = true;
+    drawRange();
+  };
+  drawRange();
+
+  const node = el("section", {},
+    el("h2", { textContent: "Kesit" }),
+    el("p", {}, el("strong", { textContent: track.name }), " ", position),
+    el("div", { className: "kesit-bar" }, range, seek),
+    el("div", { className: "kesit-row" },
+      field("Başlangıç", start),
+      el("button", { type: "button", textContent: "Başı buraya", onclick: () => takePosition(start) }),
+      field("Bitiş", end),
+      el("button", { type: "button", textContent: "Sonu buraya", onclick: () => takePosition(end) })),
+    el("div", { className: "kesit-row" },
+      el("button", { type: "button", textContent: "Başı dinle", onclick: () => listenFrom(readTimes().start) }),
+      el("button", {
+        type: "button",
+        textContent: "Son 3 saniyeyi dinle",
+        onclick: () => {
+          const { end: endMs } = readTimes();
+          listenFrom(endMs === null ? null : endMs - 3000);
+        },
+      })),
+    el("div", { className: "kesit-row" }, field("Kesit bitince", after)),
+    error,
+    el("div", { className: "kesit-row" },
+      el("button", { type: "button", className: "kesit-primary", textContent: "Kaydet", onclick: save }),
+      remove));
+
+  return {
+    node,
+    update() {
+      const same = app.getTrack()?.uri === track.uri;
+      seek.hidden = !same;
+      if (same) showPosition();
+      else position.textContent = "(şarkı değişti)";
+    },
+  };
+}
+
+function buildLookSection(app) {
+  const settings = app.store.getSettings();
+  const error = el("p", { className: "kesit-error", role: "alert" });
+  const change = (changes) => { error.textContent = app.changeSettings(changes) ?? ""; };
+
+  const mode = el("select", {},
+    el("option", { value: "off", textContent: "Spotify'ın kendi arka planı" }),
+    el("option", { value: "color", textContent: "Düz renk" }),
+    el("option", { value: "cover", textContent: "Çalan şarkının kapağı" }),
+    el("option", { value: "image", textContent: "Kendi resmim" }));
+  mode.value = settings.background;
+
+  const color = el("input", { type: "color", value: settings.color, oninput: () => change({ color: color.value }) });
+  const file = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp" });
+  const dim = el("input", { type: "range", min: MIN_DIM, max: 95, value: settings.dim });
+  const blur = el("input", { type: "range", min: 0, max: 40, value: settings.blur });
+  dim.oninput = () => change({ dim: Number(dim.value) });
+  blur.oninput = () => change({ blur: Number(blur.value) });
+
+  const christmas = el("input", { type: "checkbox", checked: isChristmasOn(settings) });
+  const snow = el("input", { type: "checkbox", checked: settings.snow });
+  const christmasField = el("label", { className: "kesit-check" }, christmas, el("span", { textContent: "Noel teması" }));
+  const snowField = el("label", { className: "kesit-check" }, snow, el("span", { textContent: "Kar yağsın" }));
+
+  const colorField = field("Renk", color);
+  const fileField = field("Resim seç", file);
+  const dimField = field("Panel koyuluğu", dim);
+  const blurField = field("Bulanıklık", blur);
+
+  function showFields() {
+    colorField.hidden = mode.value !== "color";
+    fileField.hidden = mode.value !== "image";
+    dimField.hidden = mode.value === "off" && !christmas.checked;
+    snowField.hidden = !christmas.checked;
+    blurField.hidden = !["cover", "image"].includes(mode.value);
+  }
+
+  mode.onchange = () => {
+    change({ background: mode.value });
+    showFields();
+  };
+  christmas.onchange = () => {
+    change({ christmas: christmas.checked });
+    showFields();
+  };
+  snow.onchange = () => change({ snow: snow.checked });
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    try {
+      change({ image: await shrinkImage(file.files[0]) });
+    } catch {
+      error.textContent = "Bu resim açılamadı. JPG, PNG veya WebP dene.";
+    }
+  };
+  showFields();
+
+  return el("section", {},
+    el("h2", { textContent: "Görünüm" }),
+    el("div", { className: "kesit-row" }, field("Arka plan", mode), colorField, fileField),
+    el("div", { className: "kesit-row" }, dimField, blurField),
+    el("div", { className: "kesit-row" }, christmasField, snowField),
+    error);
+}
+
+export function buildMenu(app) {
+  if (!document.getElementById("kesit-menu-style")) {
+    document.head.append(el("style", { id: "kesit-menu-style", textContent: MENU_CSS }));
+  }
+
+  const segment = buildSegmentSection(app);
+  const enabled = el("input", { type: "checkbox", checked: app.store.getSettings().enabled });
+  enabled.onchange = () => app.changeSettings({ enabled: enabled.checked });
+
+  const node = el("div", { className: "kesit" },
+    segment.node,
+    el("label", { className: "kesit-check" }, enabled, el("span", { textContent: "Kaydettiğim kesitleri uygula" })),
+    buildLookSection(app));
+
+  segment.update();
+  // Menü kapanınca (sayfadan kalkınca) saat de dursun.
+  const timer = setInterval(() => (node.isConnected ? segment.update() : clearInterval(timer)), 200);
+  return node;
+}

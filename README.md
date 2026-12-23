@@ -1,0 +1,67 @@
+# Kesit
+
+Bilgisayardaki Spotify uygulaması için bir [Spicetify](https://spicetify.app) eklentisi. Şarkıların sadece istediğin bölümünü dinlersin ve arka planı değiştirirsin.
+
+*A Spicetify extension for the Spotify desktop app: play only the part of a track you want, and customise the background.*
+
+**[Canlı demo](https://aloosh-code.github.io/kesit/demo/)**: sahte bir oynatıcıyla tarayıcıda dene, Spotify gerekmez.
+
+> **Denendiği sürümler:** Windows 11, Spotify 1.3.14, Spicetify 2.46.7.
+
+## Özellikler
+
+- **Kesit:** Beyaz işareti sürükleyerek ya da süre yazarak başlangıç ve bitiş seç. O şarkı her çaldığında kesit uygulanır.
+- **Kesit bitince:** Sonraki şarkıya geç ya da başa dönüp tekrar çal.
+- **Arka plan:** Düz renk, çalan şarkının kapağı ya da kendi resmin. Koyuluk ve bulanıklık ayarlanır.
+- **Noel teması:** Profil fotoğrafına şapka, alt çubuğa ışıklar, ekrana kar. Seçim yapmazsan sadece aralık ayında açılır.
+- **Önizleme:** Kesitin başını ve son 3 saniyesini kaydetmeden dinle.
+- **Yerel:** Kesitler ve ayarlar bilgisayarında kalır.
+
+## Kurulum
+
+1. [Spicetify'ı kur](https://spicetify.app/docs/getting-started).
+2. `dist/kesit.js` dosyasını `%APPDATA%\spicetify\Extensions` klasörüne kopyala.
+3. Şu komutları çalıştır:
+
+```powershell
+spicetify config extensions kesit.js
+spicetify backup apply
+```
+
+Kaldırmak için `spicetify config extensions kesit.js-` ve `spicetify apply` yeterli. `spicetify restore` Spotify'ı ilk hâline döndürür.
+
+Spicetify, Spotify uygulamasını değiştirir. Spotify'ın kullanım kuralları buna izin vermeyebilir, kullanmak senin sorumluluğunda.
+
+## Nasıl çalışıyor
+
+| Dosya | Görevi |
+|---|---|
+| `src/segment.js` | Konuma bakıp "sar", "geç" ya da "bekle" kararını verir |
+| `src/store.js` | Kesitleri ve ayarları saklar, bozuk veriyi ayıklar |
+| `src/background.js` | Ayarlardan arka plan CSS'i üretir |
+| `src/christmas.js` | Noel teması |
+| `src/marker.js` | Kesiti Spotify'ın ilerleme çubuğunda gösterir |
+| `src/ui.js` | Menü |
+| `src/main.js` | Parçaları Spicetify'a bağlar |
+
+Kesme kararı Spotify'dan bağımsız bir durum makinesidir, bu yüzden Spotify açmadan test edilir. Çözdüğü bazı durumlar:
+
+- **Elle sarma:** Kesitin dışına kendin sararsan eklenti karışmaz. Konum, geçen süreden çok ilerlediyse bunun elle sarma olduğunu anlar.
+- **Eski konum:** Şarkı değişince ilk bildirim önceki şarkının konumunu taşıyabilir. Bu bildirim yanlış sarmaya yol açmaz.
+- **Tek şarkı tekrarı:** Spicetify bu durumda "şarkı değişti" olayı göndermez. Eklenti konumun sondan başa dönmesine bakar.
+- **Kaybolan düğme:** Spotify alt çubuğu yeniden oluşturunca eklenti düğmesi silinebilir. Eklenti düğmeyi izler ve geri koyar.
+
+## Geliştirme
+
+Node.js 20 veya üstü yeterli, başka paket gerekmez.
+
+```powershell
+npm test
+npm run build
+```
+
+`demo/index.html` sayfası eklentiyi sahte bir oynatıcıyla açar, Spotify gerekmez.
+
+## Lisans
+
+[MIT](LICENSE). Bu proje Spotify ile bağlantılı değildir.

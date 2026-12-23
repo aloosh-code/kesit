@@ -1,0 +1,52 @@
+// Kesiti Spotify'ın kendi ilerleme çubuğunda yeşil gösterir.
+
+const TRACK_SELECTOR = '[data-testid="playback-progressbar"] .x-progressBar-progressBarTrack';
+
+// Uçlardaki ince çizgiler, beyaz dolgu kesitin üstünden geçince de görünür.
+const MARKER_CSS = `
+#kesit-marker {
+  position: absolute; inset-block: 0; box-sizing: border-box; pointer-events: none;
+  background: rgba(30, 215, 96, 0.6);
+}
+#kesit-marker::before, #kesit-marker::after {
+  content: ""; position: absolute; top: 50%; width: 2px; height: 12px;
+  transform: translateY(-50%); background: #1ed760;
+}
+#kesit-marker::before { left: 0; }
+#kesit-marker::after { right: 0; }
+`;
+
+// Kesitin çubuktaki yeri, yüzde olarak.
+export function markerPosition(segment, duration) {
+  const percent = (ms) => Math.min(100, Math.max(0, (ms / duration) * 100));
+  const left = percent(segment.start);
+  return { left, width: percent(segment.end) - left };
+}
+
+export function showMarker(segment, duration) {
+  let marker = document.getElementById("kesit-marker");
+  if (!segment) {
+    marker?.remove();
+    return;
+  }
+
+  const track = document.querySelector(TRACK_SELECTOR);
+  if (!track) return;
+
+  if (!marker) {
+    marker = document.createElement("div");
+    marker.id = "kesit-marker";
+  }
+  if (!document.getElementById("kesit-marker-style")) {
+    const style = document.createElement("style");
+    style.id = "kesit-marker-style";
+    style.textContent = MARKER_CSS;
+    document.head.append(style);
+  }
+  // En başa konur ki Spotify'ın beyaz dolgusu üstte kalsın.
+  if (marker.parentElement !== track) track.prepend(marker);
+
+  const { left, width } = markerPosition(segment, duration);
+  marker.style.left = `${left}%`;
+  marker.style.width = `${width}%`;
+}

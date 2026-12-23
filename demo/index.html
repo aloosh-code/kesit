@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kesit demosu</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font: 15px/1.5 system-ui, sans-serif; color: #fff; background: #000; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .Root__top-container { min-height: 100vh; padding: 12px; display: grid; gap: 12px; grid-template-rows: auto 1fr auto; background: #000; }
+  .Root__main-view, .Root__now-playing-bar { border-radius: 8px; background: #121212; }
+  .Root__main-view { position: relative; padding: 32px; }
+  .Root__globalNav { display: flex; justify-content: flex-end; align-items: center; gap: 16px; height: 64px; margin: -12px -12px 0; padding: 8px 160px 8px 8px; background: #000; color: var(--text-subdued, #b3b3b3); }
+  .avatar { flex: none; width: 48px; height: 48px; padding: 8px; border: 0; border-radius: 50%; background: #1f1f1f; }
+  .avatar img { display: block; width: 32px; height: 32px; border-radius: 50%; }
+  .main-home-homeHeader { position: absolute; inset: 0 0 auto; height: 200px; border-radius: 8px 8px 0 0; background: linear-gradient(#0009, var(--background-base, #121212)) #535353; }
+  .Root__main-view > :not(.main-home-homeHeader) { position: relative; }
+  .key { padding: 2px 6px; border-radius: 4px; color: var(--background-base, #121212); background: #ff8a94; font-size: 12px; font-weight: 700; }
+  .Root__main-view h1 { margin: 0 0 8px; font-size: 28px; }
+  .Root__main-view p { max-width: 60ch; margin: 0 0 24px; color: #c9c9c9; }
+  #tracks { display: grid; gap: 4px; max-width: 520px; }
+  #tracks button { padding: 12px 16px; text-align: left; border: 0; border-radius: 6px; background: transparent; }
+  #tracks button:hover { background: #ffffff1a; }
+  #tracks button[aria-current="true"] { background: #ffffff26; font-weight: 600; }
+  .Root__now-playing-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 16px; }
+  #cover { width: 56px; height: 56px; border-radius: 4px; }
+  .song { min-width: 140px; }
+  .song span { display: block; }
+  #artist, #time { color: var(--text-subdued, #b3b3b3); }
+  #time { font-variant-numeric: tabular-nums; }
+  .bar { position: relative; flex: 1 1 200px; height: 12px; }
+  .x-progressBar-progressBarTrack { position: absolute; inset: 4px 0; border-radius: 2px; background: #ffffff4d; }
+  #fill { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: #fff; }
+  #seek { position: absolute; inset: 0; width: 100%; height: 12px; margin: 0; opacity: 0; cursor: pointer; }
+  .bar:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 4px; }
+  .controls button { height: 36px; padding: 0 16px; border: 1px solid #8a8a8a; border-radius: 18px; background: transparent; }
+  .icon-button { position: relative; width: 36px; height: 36px; border: 0; background: transparent; }
+  .icon-button.active { color: #1ed760; }
+  dialog { width: min(664px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 24px; color: #fff; background: #1f1f1f; border: 0; border-radius: 8px; }
+  dialog::backdrop { background: #0009; }
+  dialog header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+  dialog h1 { margin: 0; font-size: 24px; }
+  #close { border: 0; background: transparent; }
+  #toast { position: fixed; bottom: 110px; left: 50%; translate: -50%; padding: 10px 18px; border-radius: 6px; color: #000; background: #fff; }
+  #toast:empty { display: none; }
+</style>
+</head>
+<body class="encore-dark-theme">
+<div class="Root__top-container">
+  <div class="Root__globalNav">
+    <span>Bildirimler</span>
+    <button class="avatar" data-testid="user-widget-link" aria-label="Profil"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%237c93b8'/%3E%3Ccircle cx='16' cy='14' r='6' fill='%23f1d3b5'/%3E%3Cellipse cx='16' cy='30' rx='11' ry='9' fill='%23364a6b'/%3E%3C/svg%3E"></button>
+  </div>
+  <div class="Root__main-view">
+    <div class="main-home-homeHeader"></div>
+    <h1>Kesit demosu</h1>
+    <p>Bu sahte bir oynatıcı, ses çıkarmaz. Bir şarkı seç, sağ alttaki köşeli parantez düğmesine bas ve dinlemek istediğin bölümü ayarla.</p>
+    <div id="tracks"></div>
+    <p data-testid="bpm-key-metadata">120 BPM <span class="key">8A</span></p>
+  </div>
+  <div class="Root__now-playing-bar">
+    <img id="cover" alt="">
+    <div class="song"><span id="title"></span><span id="artist"></span></div>
+    <div class="controls"><button id="play"></button> <button id="next">Sonraki</button></div>
+    <div class="bar" data-testid="playback-progressbar">
+      <div class="x-progressBar-progressBarTrack"><div id="fill"></div></div>
+      <input id="seek" type="range" min="0" aria-label="Konum">
+    </div>
+    <span id="time"></span>
+    <div id="extension-slot" class="main-nowPlayingBar-extraControls"></div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+<dialog><header><h1></h1><button id="close">Kapat</button></header><main></main></dialog>
+<script src="fake-spicetify.js"></script>
+<script src="../dist/kesit.js"></script>
+</body>
+</html>
