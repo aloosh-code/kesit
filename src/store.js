@@ -81,7 +81,29 @@ export function createStore(storage) {
     return true;
   }
 
+  // Yedekte ayarlar yok, sadece kesitler var. app alanı başka dosyaları ayırt eder.
+  function exportBackup() {
+    return JSON.stringify({ app: "kesit", version: 1, segments }, null, 2);
+  }
+
+  // Dosyadaki kesitleri ekler. Aynı şarkıda dosyadaki kazanır, diğerleri kalır.
+  function importBackup(text) {
+    let backup;
+    try {
+      backup = JSON.parse(text);
+    } catch {
+      return { error: "badBackup" };
+    }
+    const incoming = backup?.app === "kesit" ? cleanSegments(backup.segments) : {};
+    const count = Object.keys(incoming).length;
+    if (count === 0) return { error: "badBackup" };
+    return commitSegments({ ...segments, ...incoming }) ? { count } : { error: "storageFull" };
+  }
+
   return {
+    exportBackup,
+    importBackup,
+    countSegments: () => Object.keys(segments).length,
     getSegment: (uri) => (Object.hasOwn(segments, uri) ? segments[uri] : null),
     setSegment: (uri, segment) => commitSegments({ ...segments, [uri]: segment }),
     removeSegment(uri) {

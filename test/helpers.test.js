@@ -138,3 +138,48 @@ test("atlanacak yerler işaretin içinde doğru yere düşer", () => {
   assert.deepEqual(skipPositions(segment), [{ left: 25, width: 25 }]);
   assert.deepEqual(skipPositions({ start: 0, end: 10 }), []);
 });
+
+test("yedek başka bir bilgisayarda geri yüklenir", () => {
+  const first = createStore(memoryStorage());
+  const segment = { start: 1000, end: 60_000, after: "loop", skips: [{ start: 9_000, end: 12_000 }] };
+  first.setSegment("spotify:track:a", segment);
+  first.setSegment("spotify:track:b", { start: 0, end: 9000, after: "next" });
+
+  const second = createStore(memoryStorage());
+  assert.deepEqual(second.importBackup(first.exportBackup()), { count: 2 });
+  assert.deepEqual(second.getSegment("spotify:track:a"), segment);
+});
+
+test("yedek yüklenince dosyada olmayan kesitler kalır", () => {
+  const first = createStore(memoryStorage());
+  first.setSegment("a", { start: 0, end: 9000, after: "next" });
+  const second = createStore(memoryStorage());
+  second.setSegment("a", { start: 0, end: 5000, after: "next" });
+  second.setSegment("b", { start: 0, end: 7000, after: "next" });
+
+  second.importBackup(first.exportBackup());
+  assert.equal(second.getSegment("a").end, 9000);
+  assert.equal(second.getSegment("b").end, 7000);
+});
+
+test("Kesit yedeği olmayan dosya reddedilir ve kesitler değişmez", () => {
+  const store = createStore(memoryStorage());
+  store.setSegment("a", { start: 0, end: 5000, after: "next" });
+  const others = ["", "{bozuk", "null", "[]", '{"segments":{"a":{"start":0,"end":9000}}}', '{"app":"kesit","segments":{}}', '{"app":"kesit","segments":{"a":{"start":5,"end":1}}}'];
+  for (const text of others) assert.deepEqual(store.importBackup(text), { error: "badBackup" }, text);
+  assert.equal(store.getSegment("a").end, 5000);
+});
+
+test("yedek yüklenirken depo dolarsa haber verir", () => {
+  const first = createStore(memoryStorage());
+  first.setSegment("a", { start: 0, end: 9000, after: "next" });
+  const full = createStore({ get: () => null, set: () => { throw new Error("dolu"); } });
+  assert.deepEqual(full.importBackup(first.exportBackup()), { error: "storageFull" });
+});
+
+test("kayıtlı kesit sayısını bilir", () => {
+  const store = createStore(memoryStorage());
+  assert.equal(store.countSegments(), 0);
+  store.setSegment("a", { start: 0, end: 9000, after: "next" });
+  assert.equal(store.countSegments(), 1);
+});

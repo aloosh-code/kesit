@@ -45,6 +45,15 @@ const TEXT = {
     snow: "Kar yağsın",
     language: "Dil",
     languageAuto: "Spotify'ın dili",
+    backup: "Yedek",
+    backupHint: "Kesitlerini bir dosyaya kaydet, başka bir bilgisayarda geri yükle. Aynı şarkının kesiti varsa dosyadaki geçerli olur.",
+    saveBackup: "Yedeği kaydet",
+    loadBackup: "Yedek yükle",
+    backupSaved: "Yedek kaydedildi",
+    backupLoaded: "Yüklenen kesit sayısı: {count}",
+    backupEmpty: "Henüz kayıtlı kesitin yok.",
+    backupFailed: "Yedek dosyası kaydedilemedi.",
+    badBackup: "Bu dosyada Kesit yedeği bulunamadı.",
     badTime: "Süreyi 1:23 biçiminde yaz.",
     endTooLate: "Bitiş, şarkının süresinden uzun olamaz.",
     tooShort: "Bitiş, başlangıçtan en az 3 saniye sonra olmalı.",
@@ -92,6 +101,15 @@ const TEXT = {
     snow: "Snowfall",
     language: "Language",
     languageAuto: "Same as Spotify",
+    backup: "Backup",
+    backupHint: "Save your sections to a file and load them on another computer. If a song already has a section, the one in the file is used.",
+    saveBackup: "Save backup",
+    loadBackup: "Load backup",
+    backupSaved: "Backup saved",
+    backupLoaded: "Sections loaded: {count}",
+    backupEmpty: "You have no saved sections yet.",
+    backupFailed: "The backup file couldn't be saved.",
+    badBackup: "No Kesit backup was found in this file.",
     badTime: "Write the time like 1:23.",
     endTooLate: "The end can't be later than the end of the song.",
     tooShort: "The end must be at least 3 seconds after the start.",
@@ -397,7 +415,29 @@ function createStore(storage) {
     return true;
   }
 
+  // Yedekte ayarlar yok, sadece kesitler var. app alanı başka dosyaları ayırt eder.
+  function exportBackup() {
+    return JSON.stringify({ app: "kesit", version: 1, segments }, null, 2);
+  }
+
+  // Dosyadaki kesitleri ekler. Aynı şarkıda dosyadaki kazanır, diğerleri kalır.
+  function importBackup(text) {
+    let backup;
+    try {
+      backup = JSON.parse(text);
+    } catch {
+      return { error: "badBackup" };
+    }
+    const incoming = backup?.app === "kesit" ? cleanSegments(backup.segments) : {};
+    const count = Object.keys(incoming).length;
+    if (count === 0) return { error: "badBackup" };
+    return commitSegments({ ...segments, ...incoming }) ? { count } : { error: "storageFull" };
+  }
+
   return {
+    exportBackup,
+    importBackup,
+    countSegments: () => Object.keys(segments).length,
     getSegment: (uri) => (Object.hasOwn(segments, uri) ? segments[uri] : null),
     setSegment: (uri, segment) => commitSegments({ ...segments, [uri]: segment }),
     removeSegment(uri) {
@@ -761,6 +801,29 @@ async function shrinkImage(file) {
   return canvas.toDataURL("image/jpeg", 0.82);
 }
 
+// Kullanıcı pencereyi kapatırsa false döner.
+async function saveTextFile(name, text) {
+  if (!globalThis.showSaveFilePicker) {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    el("a", { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return true;
+  }
+  try {
+    const handle = await showSaveFilePicker({
+      suggestedName: name,
+      types: [{ accept: { "application/json": [".json"] } }],
+    });
+    const file = await handle.createWritable();
+    await file.write(text);
+    await file.close();
+    return true;
+  } catch (error) {
+    if (error.name === "AbortError") return false;
+    throw error;
+  }
+}
+
 function buildSegmentSection(app) {
   const track = app.getTrack();
   if (!track) {
@@ -1049,6 +1112,41 @@ function buildLookSection(app, rebuild) {
     error);
 }
 
+function buildBackupSection(app, rebuild) {
+  const error = el("p", { className: "kesit-error", role: "alert" });
+  const file = el("input", { type: "file", accept: ".json,application/json", hidden: true });
+
+  async function save() {
+    error.textContent = "";
+    if (app.store.countSegments() === 0) {
+      error.textContent = t("backupEmpty");
+      return;
+    }
+    try {
+      if (await saveTextFile("kesit-yedek.json", app.store.exportBackup())) app.notify(t("backupSaved"));
+    } catch {
+      error.textContent = t("backupFailed");
+    }
+  }
+
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    const text = await file.files[0].text().catch(() => "");
+    file.value = ""; // aynı dosya yeniden seçilebilsin
+    error.textContent = app.loadBackup(text) ?? "";
+    if (!error.textContent) rebuild();
+  };
+
+  return el("section", {},
+    el("h2", { textContent: t("backup") }),
+    el("p", { className: "kesit-muted", textContent: t("backupHint") }),
+    el("div", { className: "kesit-row" },
+      el("button", { type: "button", textContent: t("saveBackup"), onclick: save }),
+      el("button", { type: "button", textContent: t("loadBackup"), onclick: () => file.click() }),
+      file),
+    error);
+}
+
 function buildMenu(app) {
   if (!document.getElementById("kesit-menu-style")) {
     document.head.append(el("style", { id: "kesit-menu-style", textContent: MENU_CSS }));
@@ -1058,10 +1156,12 @@ function buildMenu(app) {
   const enabled = el("input", { type: "checkbox", checked: app.store.getSettings().enabled });
   enabled.onchange = () => app.changeSettings({ enabled: enabled.checked });
 
+  const rebuild = () => node.replaceWith(buildMenu(app));
   const node = el("div", { className: "kesit" },
     segment.node,
     el("label", { className: "kesit-check" }, enabled, el("span", { textContent: t("enabled") })),
-    buildLookSection(app, () => node.replaceWith(buildMenu(app))));
+    buildLookSection(app, rebuild),
+    buildBackupSection(app, rebuild));
 
   segment.update();
   // Menü kapanınca (sayfadan kalkınca) saat de dursun.
@@ -1152,6 +1252,14 @@ function start() {
       refresh();
       return null;
     },
+    loadBackup(text) {
+      const result = store.importBackup(text);
+      if (result.error) return t(result.error);
+      refresh();
+      Spicetify.showNotification(t("backupLoaded").replace("{count}", result.count));
+      return null;
+    },
+    notify: (text) => Spicetify.showNotification(text),
     changeSettings(changes) {
       if (!store.updateSettings(changes)) return t("storageFull");
       refresh();

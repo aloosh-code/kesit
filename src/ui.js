@@ -70,6 +70,29 @@ async function shrinkImage(file) {
   return canvas.toDataURL("image/jpeg", 0.82);
 }
 
+// Kullanıcı pencereyi kapatırsa false döner.
+async function saveTextFile(name, text) {
+  if (!globalThis.showSaveFilePicker) {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    el("a", { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return true;
+  }
+  try {
+    const handle = await showSaveFilePicker({
+      suggestedName: name,
+      types: [{ accept: { "application/json": [".json"] } }],
+    });
+    const file = await handle.createWritable();
+    await file.write(text);
+    await file.close();
+    return true;
+  } catch (error) {
+    if (error.name === "AbortError") return false;
+    throw error;
+  }
+}
+
 function buildSegmentSection(app) {
   const track = app.getTrack();
   if (!track) {
@@ -358,6 +381,41 @@ function buildLookSection(app, rebuild) {
     error);
 }
 
+function buildBackupSection(app, rebuild) {
+  const error = el("p", { className: "kesit-error", role: "alert" });
+  const file = el("input", { type: "file", accept: ".json,application/json", hidden: true });
+
+  async function save() {
+    error.textContent = "";
+    if (app.store.countSegments() === 0) {
+      error.textContent = t("backupEmpty");
+      return;
+    }
+    try {
+      if (await saveTextFile("kesit-yedek.json", app.store.exportBackup())) app.notify(t("backupSaved"));
+    } catch {
+      error.textContent = t("backupFailed");
+    }
+  }
+
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    const text = await file.files[0].text().catch(() => "");
+    file.value = ""; // aynı dosya yeniden seçilebilsin
+    error.textContent = app.loadBackup(text) ?? "";
+    if (!error.textContent) rebuild();
+  };
+
+  return el("section", {},
+    el("h2", { textContent: t("backup") }),
+    el("p", { className: "kesit-muted", textContent: t("backupHint") }),
+    el("div", { className: "kesit-row" },
+      el("button", { type: "button", textContent: t("saveBackup"), onclick: save }),
+      el("button", { type: "button", textContent: t("loadBackup"), onclick: () => file.click() }),
+      file),
+    error);
+}
+
 export function buildMenu(app) {
   if (!document.getElementById("kesit-menu-style")) {
     document.head.append(el("style", { id: "kesit-menu-style", textContent: MENU_CSS }));
@@ -367,10 +425,12 @@ export function buildMenu(app) {
   const enabled = el("input", { type: "checkbox", checked: app.store.getSettings().enabled });
   enabled.onchange = () => app.changeSettings({ enabled: enabled.checked });
 
+  const rebuild = () => node.replaceWith(buildMenu(app));
   const node = el("div", { className: "kesit" },
     segment.node,
     el("label", { className: "kesit-check" }, enabled, el("span", { textContent: t("enabled") })),
-    buildLookSection(app, () => node.replaceWith(buildMenu(app))));
+    buildLookSection(app, rebuild),
+    buildBackupSection(app, rebuild));
 
   segment.update();
   // Menü kapanınca (sayfadan kalkınca) saat de dursun.

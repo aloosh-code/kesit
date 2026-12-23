@@ -87,6 +87,14 @@ function start() {
       refresh();
       return null;
     },
+    loadBackup(text) {
+      const result = store.importBackup(text);
+      if (result.error) return t(result.error);
+      refresh();
+      Spicetify.showNotification(t("backupLoaded").replace("{count}", result.count));
+      return null;
+    },
+    notify: (text) => Spicetify.showNotification(text),
     changeSettings(changes) {
       if (!store.updateSettings(changes)) return t("storageFull");
       refresh();
