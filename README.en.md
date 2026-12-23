@@ -1,10 +1,10 @@
-# Kesit
+# SongSnip
 
 [Türkçe](README.md) | **English**
 
-A [Spicetify](https://spicetify.app) extension for the Spotify desktop app. Play only the part of a song you want, and change the background. *Kesit* is Turkish for "section".
+A [Spicetify](https://spicetify.app) extension for the Spotify desktop app. Play only the part of a song you want, and change the background.
 
-**[Live demo](https://aloosh-code.github.io/kesit/demo/?lang=en)**: try it in your browser with a fake player, no Spotify needed.
+**[Live demo](https://aloosh-code.github.io/songsnip/demo/?lang=en)**: try it in your browser with a fake player, no Spotify needed.
 
 > **Tested with:** Windows 11, Spotify 1.3.14, Spicetify 2.46.7.
 
@@ -24,22 +24,26 @@ A [Spicetify](https://spicetify.app) extension for the Spotify desktop app. Play
 
 ### From the Marketplace
 
-Open the Spicetify **Marketplace** in Spotify, search for **Kesit** and press **Install**.
+Open the Spicetify **Marketplace** in Spotify, search for **SongSnip** and press **Install**.
 
 ### By hand
 
 1. [Install Spicetify](https://spicetify.app/docs/getting-started).
-2. Copy `dist/kesit.js` to the `%APPDATA%\spicetify\Extensions` folder.
+2. Copy `dist/songsnip.js` to the `%APPDATA%\spicetify\Extensions` folder.
 3. Run these commands:
 
 ```powershell
-spicetify config extensions kesit.js
+spicetify config extensions songsnip.js
 spicetify backup apply
 ```
 
-To remove it, run `spicetify config extensions kesit.js-` and then `spicetify apply`. `spicetify restore` puts Spotify back to its original state.
+To remove it, run `spicetify config extensions songsnip.js-` and then `spicetify apply`. `spicetify restore` puts Spotify back to its original state.
 
 Spicetify modifies the Spotify app. Spotify's terms may not allow this, so use it at your own risk.
+
+### Moving from Kesit
+
+This extension used to be called Kesit. Turn the old one off first with `spicetify config extensions kesit.js-`, then install SongSnip. Don't keep both on. Your saved sections and old backups keep working.
 
 ## How it works
 

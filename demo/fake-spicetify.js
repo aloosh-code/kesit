@@ -5,7 +5,7 @@
   const english = !locale.toLowerCase().startsWith("tr");
   document.documentElement.lang = english ? "en" : "tr";
   if (english) {
-    document.title = "Kesit demo";
+    document.title = "SongSnip demo";
     for (const node of document.querySelectorAll("[data-en]")) node.textContent = node.dataset.en;
     for (const node of document.querySelectorAll("[data-en-label]")) node.setAttribute("aria-label", node.dataset.enLabel);
   }

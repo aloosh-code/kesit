@@ -7,42 +7,42 @@ import { formatTime, parseTime } from "./time.js";
 const MAX_IMAGE_SIDE = 1920;
 
 const MENU_CSS = `
-.kesit { display: grid; gap: 28px; font-size: 14px; color: var(--spice-text, #fff); }
-.kesit section { display: grid; gap: 14px; }
-.kesit h2 { margin: 0; font-size: 16px; font-weight: 700; }
-.kesit p { margin: 0; }
-.kesit .kesit-muted { color: var(--spice-subtext, #b3b3b3); }
-.kesit .kesit-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
-.kesit label { display: grid; gap: 6px; }
-.kesit label.kesit-check { display: flex; align-items: center; gap: 8px; }
-.kesit input[type="text"], .kesit select {
+.songsnip { display: grid; gap: 28px; font-size: 14px; color: var(--spice-text, #fff); }
+.songsnip section { display: grid; gap: 14px; }
+.songsnip h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.songsnip p { margin: 0; }
+.songsnip .songsnip-muted { color: var(--spice-subtext, #b3b3b3); }
+.songsnip .songsnip-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.songsnip label { display: grid; gap: 6px; }
+.songsnip label.songsnip-check { display: flex; align-items: center; gap: 8px; }
+.songsnip input[type="text"], .songsnip select {
   height: 36px; box-sizing: border-box; padding: 0 10px; font: inherit; color: inherit;
   background: #2a2a2a; border: 1px solid #727272; border-radius: 4px;
 }
-.kesit input[type="text"] { width: 96px; font-variant-numeric: tabular-nums; }
-.kesit input[type="range"] { width: 180px; accent-color: var(--spice-button, #1ed760); }
-.kesit button {
+.songsnip input[type="text"] { width: 96px; font-variant-numeric: tabular-nums; }
+.songsnip input[type="range"] { width: 180px; accent-color: var(--spice-button, #1ed760); }
+.songsnip button {
   height: 36px; padding: 0 16px; font: inherit; font-weight: 700; cursor: pointer;
   color: inherit; background: transparent; border: 1px solid #727272; border-radius: 18px;
 }
-.kesit button.kesit-primary { color: #000; background: var(--spice-button, #1ed760); border-color: transparent; }
-.kesit :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.kesit .kesit-bar { position: relative; height: 8px; border-radius: 4px; background: #4d4d4d; }
-.kesit .kesit-range { position: absolute; inset-block: 0; border-radius: 4px; background: var(--spice-button, #1ed760); }
-.kesit .kesit-skip-range { position: absolute; inset-block: 0; background: #ff5c6c; }
-.kesit h3 { margin: 0; font-size: 14px; font-weight: 700; }
-.kesit .kesit-skips { display: grid; gap: 10px; }
-.kesit .kesit-skips:empty { display: none; }
-.kesit input.kesit-seek {
+.songsnip button.songsnip-primary { color: #000; background: var(--spice-button, #1ed760); border-color: transparent; }
+.songsnip :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.songsnip .songsnip-bar { position: relative; height: 8px; border-radius: 4px; background: #4d4d4d; }
+.songsnip .songsnip-range { position: absolute; inset-block: 0; border-radius: 4px; background: var(--spice-button, #1ed760); }
+.songsnip .songsnip-skip-range { position: absolute; inset-block: 0; background: #ff5c6c; }
+.songsnip h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.songsnip .songsnip-skips { display: grid; gap: 10px; }
+.songsnip .songsnip-skips:empty { display: none; }
+.songsnip input.songsnip-seek {
   position: absolute; top: -8px; left: -8px; width: calc(100% + 16px); height: 24px; margin: 0;
   appearance: none; background: transparent; cursor: pointer;
 }
-.kesit input.kesit-seek::-webkit-slider-runnable-track { background: transparent; }
-.kesit input.kesit-seek::-webkit-slider-thumb {
+.songsnip input.songsnip-seek::-webkit-slider-runnable-track { background: transparent; }
+.songsnip input.songsnip-seek::-webkit-slider-thumb {
   appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #000;
 }
-.kesit .kesit-error { min-height: 20px; color: #ff8a94; }
-.kesit [hidden] { display: none; }
+.songsnip .songsnip-error { min-height: 20px; color: #ff8a94; }
+.songsnip [hidden] { display: none; }
 `;
 
 function el(tag, props = {}, ...children) {
@@ -98,7 +98,7 @@ function buildSegmentSection(app) {
   if (!track) {
     return {
       node: el("section", {}, el("h2", { textContent: t("segment") }),
-        el("p", { className: "kesit-muted", textContent: t("noTrack") })),
+        el("p", { className: "songsnip-muted", textContent: t("noTrack") })),
       update() {},
     };
   }
@@ -111,14 +111,14 @@ function buildSegmentSection(app) {
     el("option", { value: "loop", textContent: t("loop") }));
   after.value = saved?.after ?? "next";
 
-  const range = el("div", { className: "kesit-range" });
+  const range = el("div", { className: "songsnip-range" });
   const skipRanges = el("div");
-  const skipList = el("div", { className: "kesit-skips" });
+  const skipList = el("div", { className: "songsnip-skips" });
   let skipRows = [];
-  const seek = el("input", { type: "range", className: "kesit-seek", min: 0, max: track.duration, step: 100 });
+  const seek = el("input", { type: "range", className: "songsnip-seek", min: 0, max: track.duration, step: 100 });
   seek.setAttribute("aria-label", t("playhead"));
-  const position = el("span", { className: "kesit-muted" });
-  const error = el("p", { className: "kesit-error", role: "alert" });
+  const position = el("span", { className: "songsnip-muted" });
+  const error = el("p", { className: "songsnip-error", role: "alert" });
   const remove = el("button", { type: "button", textContent: t("remove"), hidden: !saved });
 
   // Süre onda bire yuvarlanarak gösterildiği için bitiş, şarkıyı biraz aşabilir.
@@ -148,7 +148,7 @@ function buildSegmentSection(app) {
     const times = readTimes();
     placeOnBar(range, times.start, times.end);
     skipRanges.replaceChildren(...times.skips.map((skip) => {
-      const part = el("div", { className: "kesit-skip-range" });
+      const part = el("div", { className: "songsnip-skip-range" });
       placeOnBar(part, skip.start, skip.end);
       return part;
     }));
@@ -159,7 +159,7 @@ function buildSegmentSection(app) {
       start: el("input", { type: "text", value: formatTime(from), oninput: drawRange }),
       end: el("input", { type: "text", value: formatTime(to), oninput: drawRange }),
     };
-    row.node = el("div", { className: "kesit-row" },
+    row.node = el("div", { className: "songsnip-row" },
       field(t("start"), row.start),
       el("button", { type: "button", textContent: t("setStart"), onclick: () => takePosition(row.start) }),
       field(t("end"), row.end),
@@ -269,13 +269,13 @@ function buildSegmentSection(app) {
   const node = el("section", {},
     el("h2", { textContent: t("segment") }),
     el("p", {}, el("strong", { textContent: track.name }), " ", position),
-    el("div", { className: "kesit-bar" }, range, skipRanges, seek),
-    el("div", { className: "kesit-row" },
+    el("div", { className: "songsnip-bar" }, range, skipRanges, seek),
+    el("div", { className: "songsnip-row" },
       field(t("start"), start),
       el("button", { type: "button", textContent: t("setStart"), onclick: () => takePosition(start) }),
       field(t("end"), end),
       el("button", { type: "button", textContent: t("setEnd"), onclick: () => takePosition(end) })),
-    el("div", { className: "kesit-row" },
+    el("div", { className: "songsnip-row" },
       el("button", { type: "button", textContent: t("hearStart"), onclick: () => listenFrom(readTimes().start) }),
       el("button", {
         type: "button",
@@ -286,13 +286,13 @@ function buildSegmentSection(app) {
         },
       })),
     el("h3", { textContent: t("skips") }),
-    el("p", { className: "kesit-muted", textContent: t("skipsHint") }),
+    el("p", { className: "songsnip-muted", textContent: t("skipsHint") }),
     skipList,
-    el("div", { className: "kesit-row" }, addSkip),
-    el("div", { className: "kesit-row" }, field(t("whenDone"), after)),
+    el("div", { className: "songsnip-row" }, addSkip),
+    el("div", { className: "songsnip-row" }, field(t("whenDone"), after)),
     error,
-    el("div", { className: "kesit-row" },
-      el("button", { type: "button", className: "kesit-primary", textContent: t("save"), onclick: save }),
+    el("div", { className: "songsnip-row" },
+      el("button", { type: "button", className: "songsnip-primary", textContent: t("save"), onclick: save }),
       remove));
 
   return {
@@ -308,7 +308,7 @@ function buildSegmentSection(app) {
 
 function buildLookSection(app, rebuild) {
   const settings = app.store.getSettings();
-  const error = el("p", { className: "kesit-error", role: "alert" });
+  const error = el("p", { className: "songsnip-error", role: "alert" });
   const change = (changes) => { error.textContent = app.changeSettings(changes) ?? ""; };
 
   const mode = el("select", {},
@@ -327,8 +327,8 @@ function buildLookSection(app, rebuild) {
 
   const christmas = el("input", { type: "checkbox", checked: isChristmasOn(settings) });
   const snow = el("input", { type: "checkbox", checked: settings.snow });
-  const christmasField = el("label", { className: "kesit-check" }, christmas, el("span", { textContent: t("christmas") }));
-  const snowField = el("label", { className: "kesit-check" }, snow, el("span", { textContent: t("snow") }));
+  const christmasField = el("label", { className: "songsnip-check" }, christmas, el("span", { textContent: t("christmas") }));
+  const snowField = el("label", { className: "songsnip-check" }, snow, el("span", { textContent: t("snow") }));
 
   const language = el("select", {},
     el("option", { value: "auto", textContent: t("languageAuto") }),
@@ -374,15 +374,15 @@ function buildLookSection(app, rebuild) {
 
   return el("section", {},
     el("h2", { textContent: t("look") }),
-    el("div", { className: "kesit-row" }, field(t("background"), mode), colorField, fileField),
-    el("div", { className: "kesit-row" }, dimField, blurField),
-    el("div", { className: "kesit-row" }, christmasField, snowField),
-    el("div", { className: "kesit-row" }, field(t("language"), language)),
+    el("div", { className: "songsnip-row" }, field(t("background"), mode), colorField, fileField),
+    el("div", { className: "songsnip-row" }, dimField, blurField),
+    el("div", { className: "songsnip-row" }, christmasField, snowField),
+    el("div", { className: "songsnip-row" }, field(t("language"), language)),
     error);
 }
 
 function buildBackupSection(app, rebuild) {
-  const error = el("p", { className: "kesit-error", role: "alert" });
+  const error = el("p", { className: "songsnip-error", role: "alert" });
   const file = el("input", { type: "file", accept: ".json,application/json", hidden: true });
 
   async function save() {
@@ -392,7 +392,7 @@ function buildBackupSection(app, rebuild) {
       return;
     }
     try {
-      if (await saveTextFile("kesit-yedek.json", app.store.exportBackup())) app.notify(t("backupSaved"));
+      if (await saveTextFile("songsnip-backup.json", app.store.exportBackup())) app.notify(t("backupSaved"));
     } catch {
       error.textContent = t("backupFailed");
     }
@@ -408,8 +408,8 @@ function buildBackupSection(app, rebuild) {
 
   return el("section", {},
     el("h2", { textContent: t("backup") }),
-    el("p", { className: "kesit-muted", textContent: t("backupHint") }),
-    el("div", { className: "kesit-row" },
+    el("p", { className: "songsnip-muted", textContent: t("backupHint") }),
+    el("div", { className: "songsnip-row" },
       el("button", { type: "button", textContent: t("saveBackup"), onclick: save }),
       el("button", { type: "button", textContent: t("loadBackup"), onclick: () => file.click() }),
       file),
@@ -417,8 +417,8 @@ function buildBackupSection(app, rebuild) {
 }
 
 export function buildMenu(app) {
-  if (!document.getElementById("kesit-menu-style")) {
-    document.head.append(el("style", { id: "kesit-menu-style", textContent: MENU_CSS }));
+  if (!document.getElementById("songsnip-menu-style")) {
+    document.head.append(el("style", { id: "songsnip-menu-style", textContent: MENU_CSS }));
   }
 
   const segment = buildSegmentSection(app);
@@ -426,9 +426,9 @@ export function buildMenu(app) {
   enabled.onchange = () => app.changeSettings({ enabled: enabled.checked });
 
   const rebuild = () => node.replaceWith(buildMenu(app));
-  const node = el("div", { className: "kesit" },
+  const node = el("div", { className: "songsnip" },
     segment.node,
-    el("label", { className: "kesit-check" }, enabled, el("span", { textContent: t("enabled") })),
+    el("label", { className: "songsnip-check" }, enabled, el("span", { textContent: t("enabled") })),
     buildLookSection(app, rebuild),
     buildBackupSection(app, rebuild));
 

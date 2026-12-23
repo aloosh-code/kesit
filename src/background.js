@@ -33,7 +33,7 @@ export function backgroundCss(settings, cover, christmas = isChristmasOn(setting
   return `
 html { background: #121212; }
 body { background: transparent !important; }
-#kesit-background {
+#songsnip-background {
   position: fixed; inset: -${blur * 2}px; z-index: -1; pointer-events: none;
   background: ${fill}; filter: blur(${blur}px) brightness(${brightness});
 }
@@ -71,8 +71,8 @@ body { background: transparent !important; }
 }
 
 export function applyBackground(settings, cover) {
-  let style = document.getElementById("kesit-background-style");
-  let layer = document.getElementById("kesit-background");
+  let style = document.getElementById("songsnip-background-style");
+  let layer = document.getElementById("songsnip-background");
   const css = backgroundCss(settings, cover);
 
   if (!css) {
@@ -82,12 +82,12 @@ export function applyBackground(settings, cover) {
   }
   if (!style) {
     style = document.createElement("style");
-    style.id = "kesit-background-style";
+    style.id = "songsnip-background-style";
     document.head.append(style);
   }
   if (!layer) {
     layer = document.createElement("div");
-    layer.id = "kesit-background";
+    layer.id = "songsnip-background";
     document.body.prepend(layer);
   }
   if (style.textContent !== css) style.textContent = css;

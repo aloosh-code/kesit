@@ -1,4 +1,4 @@
-// Kesit - Spicetify eklentisi. Bu dosya üretilmiştir, src/ klasörünü düzenle.
+// SongSnip - Spicetify eklentisi. Bu dosya üretilmiştir, src/ klasörünü düzenle.
 (() => {
 "use strict";
 
@@ -53,7 +53,7 @@ const TEXT = {
     backupLoaded: "Yüklenen kesit sayısı: {count}",
     backupEmpty: "Henüz kayıtlı kesitin yok.",
     backupFailed: "Yedek dosyası kaydedilemedi.",
-    badBackup: "Bu dosyada Kesit yedeği bulunamadı.",
+    badBackup: "Bu dosyada SongSnip yedeği bulunamadı.",
     badTime: "Süreyi 1:23 biçiminde yaz.",
     endTooLate: "Bitiş, şarkının süresinden uzun olamaz.",
     tooShort: "Bitiş, başlangıçtan en az 3 saniye sonra olmalı.",
@@ -109,7 +109,7 @@ const TEXT = {
     backupLoaded: "Sections loaded: {count}",
     backupEmpty: "You have no saved sections yet.",
     backupFailed: "The backup file couldn't be saved.",
-    badBackup: "No Kesit backup was found in this file.",
+    badBackup: "No SongSnip backup was found in this file.",
     badTime: "Write the time like 1:23.",
     endTooLate: "The end can't be later than the end of the song.",
     tooShort: "The end must be at least 3 seconds after the start.",
@@ -335,6 +335,7 @@ function step(state, { segment, position, duration, now }) {
 // --- src/store.js ---
 // Kesitleri ve ayarları tarayıcı deposunda saklar. Hiçbir veri dışarı gitmez.
 
+// Eklentinin eski adı Kesit. Anahtarlar değişirse kullanıcıların kayıtları kaybolur.
 const SEGMENTS_KEY = "kesit:segments";
 const SETTINGS_KEY = "kesit:settings";
 
@@ -417,7 +418,7 @@ function createStore(storage) {
 
   // Yedekte ayarlar yok, sadece kesitler var. app alanı başka dosyaları ayırt eder.
   function exportBackup() {
-    return JSON.stringify({ app: "kesit", version: 1, segments }, null, 2);
+    return JSON.stringify({ app: "songsnip", version: 1, segments }, null, 2);
   }
 
   // Dosyadaki kesitleri ekler. Aynı şarkıda dosyadaki kazanır, diğerleri kalır.
@@ -428,7 +429,7 @@ function createStore(storage) {
     } catch {
       return { error: "badBackup" };
     }
-    const incoming = backup?.app === "kesit" ? cleanSegments(backup.segments) : {};
+    const incoming = ["songsnip", "kesit"].includes(backup?.app) ? cleanSegments(backup.segments) : {};
     const count = Object.keys(incoming).length;
     if (count === 0) return { error: "badBackup" };
     return commitSegments({ ...segments, ...incoming }) ? { count } : { error: "storageFull" };
@@ -516,37 +517,37 @@ const SNOW_CAP = svgUrl(
 
 const CHRISTMAS_CSS = `
 [data-testid="user-widget-link"] { position: relative; overflow: visible !important; }
-#kesit-hat { position: absolute; top: -8px; left: 6px; z-index: 1; line-height: 0; pointer-events: none; }
-#kesit-hat svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)); }
+#songsnip-hat { position: absolute; top: -8px; left: 6px; z-index: 1; line-height: 0; pointer-events: none; }
+#songsnip-hat svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)); }
 .Root__now-playing-bar { position: relative; }
-#kesit-lights {
+#songsnip-lights {
   position: absolute; inset: 0 0 auto; height: 8px; display: flex; pointer-events: none;
   background: ${WIRE} 0 0 / ${200 / LIGHTS}% 100% repeat-x;
 }
-#kesit-lights i {
+#songsnip-lights i {
   position: relative; flex: 1; height: 14px; color: var(--light); opacity: 0.4; transition: opacity 0.4s;
 }
-#kesit-lights i::before, #kesit-lights i::after { content: ""; position: absolute; left: 50%; translate: -50%; }
-#kesit-lights i::before { top: 2px; width: 4px; height: 4px; border-radius: 1px; background: #2b3b3d; }
-#kesit-lights i::after { top: 5px; width: 7px; height: 9px; border-radius: 50%; background: currentColor; }
-#kesit-lights i[data-state="lit"] { opacity: 1; }
-#kesit-lights i[data-state="lit"]::after { box-shadow: 0 1px 8px 1px currentColor; }
-#kesit-lights i[data-state="off"] { opacity: 1; color: #34474a; }
-html #kesit-marker { background: #ffc46b; }
-html #kesit-marker::before, html #kesit-marker::after { background: #ffc46b; }
+#songsnip-lights i::before, #songsnip-lights i::after { content: ""; position: absolute; left: 50%; translate: -50%; }
+#songsnip-lights i::before { top: 2px; width: 4px; height: 4px; border-radius: 1px; background: #2b3b3d; }
+#songsnip-lights i::after { top: 5px; width: 7px; height: 9px; border-radius: 50%; background: currentColor; }
+#songsnip-lights i[data-state="lit"] { opacity: 1; }
+#songsnip-lights i[data-state="lit"]::after { box-shadow: 0 1px 8px 1px currentColor; }
+#songsnip-lights i[data-state="off"] { opacity: 1; color: #34474a; }
+html #songsnip-marker { background: #ffc46b; }
+html #songsnip-marker::before, html #songsnip-marker::after { background: #ffc46b; }
 .main-coverSlotCollapsed-container::after {
   content: ""; position: absolute; top: -11%; left: -2%; width: 104%; aspect-ratio: 4; pointer-events: none;
   background: ${SNOW_CAP} center / contain no-repeat;
 }
-#kesit-snow { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
-#kesit-snow i {
+#songsnip-snow { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
+#songsnip-snow i {
   position: absolute; top: -10px; border-radius: 50%; background: #fff;
-  animation: kesit-fall linear infinite;
+  animation: songsnip-fall linear infinite;
 }
-@keyframes kesit-fall { to { transform: translate(var(--drift), calc(100vh + 20px)); } }
+@keyframes songsnip-fall { to { transform: translate(var(--drift), calc(100vh + 20px)); } }
 @media (prefers-reduced-motion: reduce) {
-  #kesit-snow { display: none; }
-  #kesit-lights i { transition: none; }
+  #songsnip-snow { display: none; }
+  #songsnip-lights i { transition: none; }
 }
 `;
 
@@ -581,7 +582,7 @@ function lightStates(count, segment, duration, position) {
 }
 
 function updateLights(segment, duration, position) {
-  const lights = document.getElementById("kesit-lights");
+  const lights = document.getElementById("songsnip-lights");
   if (!lights) return;
   lightStates(LIGHTS, segment, duration, position).forEach((state, i) => {
     const light = lights.children[i];
@@ -591,7 +592,7 @@ function updateLights(segment, duration, position) {
 
 function buildLights() {
   const lights = document.createElement("div");
-  lights.id = "kesit-lights";
+  lights.id = "songsnip-lights";
   lights.setAttribute("aria-hidden", "true");
   for (let i = 0; i < LIGHTS; i++) {
     const light = document.createElement("i");
@@ -603,7 +604,7 @@ function buildLights() {
 
 function buildSnow() {
   const snow = document.createElement("div");
-  snow.id = "kesit-snow";
+  snow.id = "songsnip-snow";
   for (let i = 0; i < SNOWFLAKES; i++) {
     const flake = makeSnowflake();
     const node = document.createElement("i");
@@ -618,10 +619,10 @@ function buildSnow() {
 // Tekrar tekrar çağrılabilir: eksik parçayı ekler, fazlayı kaldırır.
 function applyChristmas(settings) {
   const on = isChristmasOn(settings);
-  const style = document.getElementById("kesit-christmas-style");
-  const snow = document.getElementById("kesit-snow");
-  const lights = document.getElementById("kesit-lights");
-  let hat = document.getElementById("kesit-hat");
+  const style = document.getElementById("songsnip-christmas-style");
+  const snow = document.getElementById("songsnip-snow");
+  const lights = document.getElementById("songsnip-lights");
+  let hat = document.getElementById("songsnip-hat");
 
   if (!on) {
     style?.remove();
@@ -633,7 +634,7 @@ function applyChristmas(settings) {
 
   if (!style) {
     const node = document.createElement("style");
-    node.id = "kesit-christmas-style";
+    node.id = "songsnip-christmas-style";
     node.textContent = CHRISTMAS_CSS;
     document.head.append(node);
   }
@@ -642,7 +643,7 @@ function applyChristmas(settings) {
   if (profile && hat?.parentElement !== profile) {
     if (!hat) {
       hat = document.createElement("span");
-      hat.id = "kesit-hat";
+      hat.id = "songsnip-hat";
       hat.setAttribute("aria-hidden", "true");
       hat.innerHTML = HAT_SVG;
     }
@@ -689,7 +690,7 @@ function backgroundCss(settings, cover, christmas = isChristmasOn(settings)) {
   return `
 html { background: #121212; }
 body { background: transparent !important; }
-#kesit-background {
+#songsnip-background {
   position: fixed; inset: -${blur * 2}px; z-index: -1; pointer-events: none;
   background: ${fill}; filter: blur(${blur}px) brightness(${brightness});
 }
@@ -727,8 +728,8 @@ body { background: transparent !important; }
 }
 
 function applyBackground(settings, cover) {
-  let style = document.getElementById("kesit-background-style");
-  let layer = document.getElementById("kesit-background");
+  let style = document.getElementById("songsnip-background-style");
+  let layer = document.getElementById("songsnip-background");
   const css = backgroundCss(settings, cover);
 
   if (!css) {
@@ -738,12 +739,12 @@ function applyBackground(settings, cover) {
   }
   if (!style) {
     style = document.createElement("style");
-    style.id = "kesit-background-style";
+    style.id = "songsnip-background-style";
     document.head.append(style);
   }
   if (!layer) {
     layer = document.createElement("div");
-    layer.id = "kesit-background";
+    layer.id = "songsnip-background";
     document.body.prepend(layer);
   }
   if (style.textContent !== css) style.textContent = css;
@@ -756,18 +757,18 @@ const TRACK_SELECTOR = '[data-testid="playback-progressbar"] .x-progressBar-prog
 
 // Uçlardaki ince çizgiler, beyaz dolgu kesitin üstünden geçince de görünür.
 const MARKER_CSS = `
-#kesit-marker {
+#songsnip-marker {
   position: absolute; inset-block: 0; box-sizing: border-box; pointer-events: none;
   background: rgba(30, 215, 96, 0.6);
 }
-#kesit-marker::before, #kesit-marker::after {
+#songsnip-marker::before, #songsnip-marker::after {
   content: ""; position: absolute; top: 50%; width: 2px; height: 12px;
   transform: translateY(-50%); background: #1ed760;
 }
-#kesit-marker::before { left: 0; }
-#kesit-marker::after { right: 0; }
+#songsnip-marker::before { left: 0; }
+#songsnip-marker::after { right: 0; }
 /* Çubuktan yüksektir, beyaz dolgu üstünden geçince de altından ve üstünden görünür. */
-#kesit-marker i { position: absolute; inset-block: -3px; border-radius: 1px; background: #ff5c6c; }
+#songsnip-marker i { position: absolute; inset-block: -3px; border-radius: 1px; background: #ff5c6c; }
 `;
 
 // Kesitin çubuktaki yeri, yüzde olarak.
@@ -784,7 +785,7 @@ function skipPositions({ start, end, skips = [] }) {
 }
 
 function showMarker(segment, duration) {
-  let marker = document.getElementById("kesit-marker");
+  let marker = document.getElementById("songsnip-marker");
   if (!segment) {
     marker?.remove();
     return;
@@ -795,11 +796,11 @@ function showMarker(segment, duration) {
 
   if (!marker) {
     marker = document.createElement("div");
-    marker.id = "kesit-marker";
+    marker.id = "songsnip-marker";
   }
-  if (!document.getElementById("kesit-marker-style")) {
+  if (!document.getElementById("songsnip-marker-style")) {
     const style = document.createElement("style");
-    style.id = "kesit-marker-style";
+    style.id = "songsnip-marker-style";
     style.textContent = MARKER_CSS;
     document.head.append(style);
   }
@@ -823,42 +824,42 @@ function showMarker(segment, duration) {
 const MAX_IMAGE_SIDE = 1920;
 
 const MENU_CSS = `
-.kesit { display: grid; gap: 28px; font-size: 14px; color: var(--spice-text, #fff); }
-.kesit section { display: grid; gap: 14px; }
-.kesit h2 { margin: 0; font-size: 16px; font-weight: 700; }
-.kesit p { margin: 0; }
-.kesit .kesit-muted { color: var(--spice-subtext, #b3b3b3); }
-.kesit .kesit-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
-.kesit label { display: grid; gap: 6px; }
-.kesit label.kesit-check { display: flex; align-items: center; gap: 8px; }
-.kesit input[type="text"], .kesit select {
+.songsnip { display: grid; gap: 28px; font-size: 14px; color: var(--spice-text, #fff); }
+.songsnip section { display: grid; gap: 14px; }
+.songsnip h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.songsnip p { margin: 0; }
+.songsnip .songsnip-muted { color: var(--spice-subtext, #b3b3b3); }
+.songsnip .songsnip-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.songsnip label { display: grid; gap: 6px; }
+.songsnip label.songsnip-check { display: flex; align-items: center; gap: 8px; }
+.songsnip input[type="text"], .songsnip select {
   height: 36px; box-sizing: border-box; padding: 0 10px; font: inherit; color: inherit;
   background: #2a2a2a; border: 1px solid #727272; border-radius: 4px;
 }
-.kesit input[type="text"] { width: 96px; font-variant-numeric: tabular-nums; }
-.kesit input[type="range"] { width: 180px; accent-color: var(--spice-button, #1ed760); }
-.kesit button {
+.songsnip input[type="text"] { width: 96px; font-variant-numeric: tabular-nums; }
+.songsnip input[type="range"] { width: 180px; accent-color: var(--spice-button, #1ed760); }
+.songsnip button {
   height: 36px; padding: 0 16px; font: inherit; font-weight: 700; cursor: pointer;
   color: inherit; background: transparent; border: 1px solid #727272; border-radius: 18px;
 }
-.kesit button.kesit-primary { color: #000; background: var(--spice-button, #1ed760); border-color: transparent; }
-.kesit :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.kesit .kesit-bar { position: relative; height: 8px; border-radius: 4px; background: #4d4d4d; }
-.kesit .kesit-range { position: absolute; inset-block: 0; border-radius: 4px; background: var(--spice-button, #1ed760); }
-.kesit .kesit-skip-range { position: absolute; inset-block: 0; background: #ff5c6c; }
-.kesit h3 { margin: 0; font-size: 14px; font-weight: 700; }
-.kesit .kesit-skips { display: grid; gap: 10px; }
-.kesit .kesit-skips:empty { display: none; }
-.kesit input.kesit-seek {
+.songsnip button.songsnip-primary { color: #000; background: var(--spice-button, #1ed760); border-color: transparent; }
+.songsnip :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.songsnip .songsnip-bar { position: relative; height: 8px; border-radius: 4px; background: #4d4d4d; }
+.songsnip .songsnip-range { position: absolute; inset-block: 0; border-radius: 4px; background: var(--spice-button, #1ed760); }
+.songsnip .songsnip-skip-range { position: absolute; inset-block: 0; background: #ff5c6c; }
+.songsnip h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.songsnip .songsnip-skips { display: grid; gap: 10px; }
+.songsnip .songsnip-skips:empty { display: none; }
+.songsnip input.songsnip-seek {
   position: absolute; top: -8px; left: -8px; width: calc(100% + 16px); height: 24px; margin: 0;
   appearance: none; background: transparent; cursor: pointer;
 }
-.kesit input.kesit-seek::-webkit-slider-runnable-track { background: transparent; }
-.kesit input.kesit-seek::-webkit-slider-thumb {
+.songsnip input.songsnip-seek::-webkit-slider-runnable-track { background: transparent; }
+.songsnip input.songsnip-seek::-webkit-slider-thumb {
   appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #000;
 }
-.kesit .kesit-error { min-height: 20px; color: #ff8a94; }
-.kesit [hidden] { display: none; }
+.songsnip .songsnip-error { min-height: 20px; color: #ff8a94; }
+.songsnip [hidden] { display: none; }
 `;
 
 function el(tag, props = {}, ...children) {
@@ -914,7 +915,7 @@ function buildSegmentSection(app) {
   if (!track) {
     return {
       node: el("section", {}, el("h2", { textContent: t("segment") }),
-        el("p", { className: "kesit-muted", textContent: t("noTrack") })),
+        el("p", { className: "songsnip-muted", textContent: t("noTrack") })),
       update() {},
     };
   }
@@ -927,14 +928,14 @@ function buildSegmentSection(app) {
     el("option", { value: "loop", textContent: t("loop") }));
   after.value = saved?.after ?? "next";
 
-  const range = el("div", { className: "kesit-range" });
+  const range = el("div", { className: "songsnip-range" });
   const skipRanges = el("div");
-  const skipList = el("div", { className: "kesit-skips" });
+  const skipList = el("div", { className: "songsnip-skips" });
   let skipRows = [];
-  const seek = el("input", { type: "range", className: "kesit-seek", min: 0, max: track.duration, step: 100 });
+  const seek = el("input", { type: "range", className: "songsnip-seek", min: 0, max: track.duration, step: 100 });
   seek.setAttribute("aria-label", t("playhead"));
-  const position = el("span", { className: "kesit-muted" });
-  const error = el("p", { className: "kesit-error", role: "alert" });
+  const position = el("span", { className: "songsnip-muted" });
+  const error = el("p", { className: "songsnip-error", role: "alert" });
   const remove = el("button", { type: "button", textContent: t("remove"), hidden: !saved });
 
   // Süre onda bire yuvarlanarak gösterildiği için bitiş, şarkıyı biraz aşabilir.
@@ -964,7 +965,7 @@ function buildSegmentSection(app) {
     const times = readTimes();
     placeOnBar(range, times.start, times.end);
     skipRanges.replaceChildren(...times.skips.map((skip) => {
-      const part = el("div", { className: "kesit-skip-range" });
+      const part = el("div", { className: "songsnip-skip-range" });
       placeOnBar(part, skip.start, skip.end);
       return part;
     }));
@@ -975,7 +976,7 @@ function buildSegmentSection(app) {
       start: el("input", { type: "text", value: formatTime(from), oninput: drawRange }),
       end: el("input", { type: "text", value: formatTime(to), oninput: drawRange }),
     };
-    row.node = el("div", { className: "kesit-row" },
+    row.node = el("div", { className: "songsnip-row" },
       field(t("start"), row.start),
       el("button", { type: "button", textContent: t("setStart"), onclick: () => takePosition(row.start) }),
       field(t("end"), row.end),
@@ -1085,13 +1086,13 @@ function buildSegmentSection(app) {
   const node = el("section", {},
     el("h2", { textContent: t("segment") }),
     el("p", {}, el("strong", { textContent: track.name }), " ", position),
-    el("div", { className: "kesit-bar" }, range, skipRanges, seek),
-    el("div", { className: "kesit-row" },
+    el("div", { className: "songsnip-bar" }, range, skipRanges, seek),
+    el("div", { className: "songsnip-row" },
       field(t("start"), start),
       el("button", { type: "button", textContent: t("setStart"), onclick: () => takePosition(start) }),
       field(t("end"), end),
       el("button", { type: "button", textContent: t("setEnd"), onclick: () => takePosition(end) })),
-    el("div", { className: "kesit-row" },
+    el("div", { className: "songsnip-row" },
       el("button", { type: "button", textContent: t("hearStart"), onclick: () => listenFrom(readTimes().start) }),
       el("button", {
         type: "button",
@@ -1102,13 +1103,13 @@ function buildSegmentSection(app) {
         },
       })),
     el("h3", { textContent: t("skips") }),
-    el("p", { className: "kesit-muted", textContent: t("skipsHint") }),
+    el("p", { className: "songsnip-muted", textContent: t("skipsHint") }),
     skipList,
-    el("div", { className: "kesit-row" }, addSkip),
-    el("div", { className: "kesit-row" }, field(t("whenDone"), after)),
+    el("div", { className: "songsnip-row" }, addSkip),
+    el("div", { className: "songsnip-row" }, field(t("whenDone"), after)),
     error,
-    el("div", { className: "kesit-row" },
-      el("button", { type: "button", className: "kesit-primary", textContent: t("save"), onclick: save }),
+    el("div", { className: "songsnip-row" },
+      el("button", { type: "button", className: "songsnip-primary", textContent: t("save"), onclick: save }),
       remove));
 
   return {
@@ -1124,7 +1125,7 @@ function buildSegmentSection(app) {
 
 function buildLookSection(app, rebuild) {
   const settings = app.store.getSettings();
-  const error = el("p", { className: "kesit-error", role: "alert" });
+  const error = el("p", { className: "songsnip-error", role: "alert" });
   const change = (changes) => { error.textContent = app.changeSettings(changes) ?? ""; };
 
   const mode = el("select", {},
@@ -1143,8 +1144,8 @@ function buildLookSection(app, rebuild) {
 
   const christmas = el("input", { type: "checkbox", checked: isChristmasOn(settings) });
   const snow = el("input", { type: "checkbox", checked: settings.snow });
-  const christmasField = el("label", { className: "kesit-check" }, christmas, el("span", { textContent: t("christmas") }));
-  const snowField = el("label", { className: "kesit-check" }, snow, el("span", { textContent: t("snow") }));
+  const christmasField = el("label", { className: "songsnip-check" }, christmas, el("span", { textContent: t("christmas") }));
+  const snowField = el("label", { className: "songsnip-check" }, snow, el("span", { textContent: t("snow") }));
 
   const language = el("select", {},
     el("option", { value: "auto", textContent: t("languageAuto") }),
@@ -1190,15 +1191,15 @@ function buildLookSection(app, rebuild) {
 
   return el("section", {},
     el("h2", { textContent: t("look") }),
-    el("div", { className: "kesit-row" }, field(t("background"), mode), colorField, fileField),
-    el("div", { className: "kesit-row" }, dimField, blurField),
-    el("div", { className: "kesit-row" }, christmasField, snowField),
-    el("div", { className: "kesit-row" }, field(t("language"), language)),
+    el("div", { className: "songsnip-row" }, field(t("background"), mode), colorField, fileField),
+    el("div", { className: "songsnip-row" }, dimField, blurField),
+    el("div", { className: "songsnip-row" }, christmasField, snowField),
+    el("div", { className: "songsnip-row" }, field(t("language"), language)),
     error);
 }
 
 function buildBackupSection(app, rebuild) {
-  const error = el("p", { className: "kesit-error", role: "alert" });
+  const error = el("p", { className: "songsnip-error", role: "alert" });
   const file = el("input", { type: "file", accept: ".json,application/json", hidden: true });
 
   async function save() {
@@ -1208,7 +1209,7 @@ function buildBackupSection(app, rebuild) {
       return;
     }
     try {
-      if (await saveTextFile("kesit-yedek.json", app.store.exportBackup())) app.notify(t("backupSaved"));
+      if (await saveTextFile("songsnip-backup.json", app.store.exportBackup())) app.notify(t("backupSaved"));
     } catch {
       error.textContent = t("backupFailed");
     }
@@ -1224,8 +1225,8 @@ function buildBackupSection(app, rebuild) {
 
   return el("section", {},
     el("h2", { textContent: t("backup") }),
-    el("p", { className: "kesit-muted", textContent: t("backupHint") }),
-    el("div", { className: "kesit-row" },
+    el("p", { className: "songsnip-muted", textContent: t("backupHint") }),
+    el("div", { className: "songsnip-row" },
       el("button", { type: "button", textContent: t("saveBackup"), onclick: save }),
       el("button", { type: "button", textContent: t("loadBackup"), onclick: () => file.click() }),
       file),
@@ -1233,8 +1234,8 @@ function buildBackupSection(app, rebuild) {
 }
 
 function buildMenu(app) {
-  if (!document.getElementById("kesit-menu-style")) {
-    document.head.append(el("style", { id: "kesit-menu-style", textContent: MENU_CSS }));
+  if (!document.getElementById("songsnip-menu-style")) {
+    document.head.append(el("style", { id: "songsnip-menu-style", textContent: MENU_CSS }));
   }
 
   const segment = buildSegmentSection(app);
@@ -1242,9 +1243,9 @@ function buildMenu(app) {
   enabled.onchange = () => app.changeSettings({ enabled: enabled.checked });
 
   const rebuild = () => node.replaceWith(buildMenu(app));
-  const node = el("div", { className: "kesit" },
+  const node = el("div", { className: "songsnip" },
     segment.node,
-    el("label", { className: "kesit-check" }, enabled, el("span", { textContent: t("enabled") })),
+    el("label", { className: "songsnip-check" }, enabled, el("span", { textContent: t("enabled") })),
     buildLookSection(app, rebuild),
     buildBackupSection(app, rebuild));
 
