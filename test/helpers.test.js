@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { backgroundCss, coverUrl } from "../src/background.js";
-import { isChristmasOn, makeSnowflake } from "../src/christmas.js";
-import { markerPosition } from "../src/marker.js";
+import { isChristmasOn, lightStates, makeSnowflake } from "../src/christmas.js";
+import { markerPosition, skipPositions } from "../src/marker.js";
 import { cleanSettings, createStore, DEFAULT_SETTINGS, MIN_DIM } from "../src/store.js";
 import { formatTime, parseTime } from "../src/time.js";
 
@@ -85,9 +85,9 @@ test("Noel teması seçilmediyse sadece aralıkta açık", () => {
 });
 
 test("Noel gecesi, sadece başka arka plan seçilmediyse gelir", () => {
-  assert.match(backgroundCss(DEFAULT_SETTINGS, "", true), /radial-gradient\(circle at 15%/);
+  assert.match(backgroundCss(DEFAULT_SETTINGS, "", true), /url\("data:image\/svg\+xml,/);
   const color = backgroundCss({ ...DEFAULT_SETTINGS, background: "color" }, "", true);
-  assert.doesNotMatch(color, /circle at 15%/);
+  assert.doesNotMatch(color, /data:image/);
 });
 
 test("koyuluk okunmayacak kadar düşürülemez", () => {
@@ -117,4 +117,84 @@ test("Spotify kapak adresini tarayıcının açabileceği adrese çevirir", () =
   assert.equal(coverUrl(track("spotify:image:ab12")), "https://i.scdn.co/image/ab12");
   assert.equal(coverUrl(track('https://x.test/") evil')), "");
   assert.equal(coverUrl(null), "");
+});
+
+test("atlanacak yerler saklanır, bozuk olanlar ayıklanır", () => {
+  const storage = memoryStorage({
+    "kesit:segments": JSON.stringify({
+      a: { start: 0, end: 60_000, after: "next", skips: [{ start: 9_000, end: 12_000 }, { start: 8, end: 2 }, null, "x"] },
+      b: { start: 0, end: 60_000, after: "next", skips: "bozuk" },
+      c: { start: 0, end: 60_000, after: "next", skips: [{ start: 0, end: 60_000 }] },
+    }),
+  });
+  const store = createStore(storage);
+  assert.deepEqual(store.getSegment("a").skips, [{ start: 9_000, end: 12_000 }]);
+  assert.equal(store.getSegment("b").skips, undefined);
+  assert.equal(store.getSegment("c").skips, undefined); // hiç ses kalmazdı
+});
+
+test("atlanacak yerler işaretin içinde doğru yere düşer", () => {
+  const segment = { start: 20_000, end: 60_000, skips: [{ start: 30_000, end: 40_000 }] };
+  assert.deepEqual(skipPositions(segment), [{ left: 25, width: 25 }]);
+  assert.deepEqual(skipPositions({ start: 0, end: 10 }), []);
+});
+
+test("yedek başka bir bilgisayarda geri yüklenir", () => {
+  const first = createStore(memoryStorage());
+  const segment = { start: 1000, end: 60_000, after: "loop", skips: [{ start: 9_000, end: 12_000 }] };
+  first.setSegment("spotify:track:a", segment);
+  first.setSegment("spotify:track:b", { start: 0, end: 9000, after: "next" });
+
+  const second = createStore(memoryStorage());
+  assert.deepEqual(second.importBackup(first.exportBackup()), { count: 2 });
+  assert.deepEqual(second.getSegment("spotify:track:a"), segment);
+});
+
+test("yedek yüklenince dosyada olmayan kesitler kalır", () => {
+  const first = createStore(memoryStorage());
+  first.setSegment("a", { start: 0, end: 9000, after: "next" });
+  const second = createStore(memoryStorage());
+  second.setSegment("a", { start: 0, end: 5000, after: "next" });
+  second.setSegment("b", { start: 0, end: 7000, after: "next" });
+
+  second.importBackup(first.exportBackup());
+  assert.equal(second.getSegment("a").end, 9000);
+  assert.equal(second.getSegment("b").end, 7000);
+});
+
+test("Kesit yedeği olmayan dosya reddedilir ve kesitler değişmez", () => {
+  const store = createStore(memoryStorage());
+  store.setSegment("a", { start: 0, end: 5000, after: "next" });
+  const others = ["", "{bozuk", "null", "[]", '{"segments":{"a":{"start":0,"end":9000}}}', '{"app":"kesit","segments":{}}', '{"app":"kesit","segments":{"a":{"start":5,"end":1}}}'];
+  for (const text of others) assert.deepEqual(store.importBackup(text), { error: "badBackup" }, text);
+  assert.equal(store.getSegment("a").end, 5000);
+});
+
+test("yedek yüklenirken depo dolarsa haber verir", () => {
+  const first = createStore(memoryStorage());
+  first.setSegment("a", { start: 0, end: 9000, after: "next" });
+  const full = createStore({ get: () => null, set: () => { throw new Error("dolu"); } });
+  assert.deepEqual(full.importBackup(first.exportBackup()), { error: "storageFull" });
+});
+
+test("kayıtlı kesit sayısını bilir", () => {
+  const store = createStore(memoryStorage());
+  assert.equal(store.countSegments(), 0);
+  store.setSegment("a", { start: 0, end: 9000, after: "next" });
+  assert.equal(store.countSegments(), 1);
+});
+
+test("ışıklar şarkı ilerledikçe yanar", () => {
+  assert.deepEqual(lightStates(4, null, 100, 0), ["wait", "wait", "wait", "wait"]);
+  assert.deepEqual(lightStates(4, null, 100, 60), ["lit", "lit", "wait", "wait"]);
+  assert.deepEqual(lightStates(4, null, 100, 100), ["lit", "lit", "lit", "lit"]);
+});
+
+test("kesilen ve atlanan yerlerin ışıkları sönük kalır", () => {
+  const segment = { start: 200, end: 900, skips: [{ start: 400, end: 600 }] };
+  assert.deepEqual(lightStates(10, segment, 1000, 700), ["off", "off", "lit", "lit", "off", "off", "lit", "wait", "wait", "off"]);
+});
+
+test("şarkı yokken ışıklar bekler", () => {
+  assert.deepEqual(lightStates(2, null, undefined, undefined), ["wait", "wait"]);
 });

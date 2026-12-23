@@ -63,6 +63,8 @@
       renderTime();
     },
     next: () => setTrack(index + 1),
+    // Gerçeğindeki gibi: şarkı 3 saniyeyi geçtiyse başa alır, geçmediyse önceki şarkıyı açar.
+    back: () => (progress() > 3000 ? Player.seek(0) : setTrack(index - 1)),
     isPlaying: () => !paused,
     play: () => setPaused(false),
     addEventListener: (type, callback) => (listeners[type] ??= []).push(callback),
@@ -129,6 +131,7 @@
     document.querySelector("#tracks").append(row);
   });
   document.querySelector("#play").onclick = () => setPaused(!paused);
+  document.querySelector("#previous").onclick = () => Player.back();
   document.querySelector("#next").onclick = () => Player.next();
   seekBar.oninput = () => Player.seek(Math.max(2, Number(seekBar.value)));
 

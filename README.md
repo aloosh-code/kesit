@@ -11,14 +11,22 @@ Bilgisayardaki Spotify uygulaması için bir [Spicetify](https://spicetify.app) 
 ## Özellikler
 
 - **Kesit:** Beyaz işareti sürükleyerek ya da süre yazarak başlangıç ve bitiş seç. O şarkı her çaldığında kesit uygulanır.
+- **Atlanacak yerler:** Kesitin içinde duymak istemediğin yerleri seç, örneğin uzun bir konuşma. İlerleme çubuğunda kırmızı görünür.
 - **Kesit bitince:** Sonraki şarkıya geç ya da başa dönüp tekrar çal.
 - **Arka plan:** Düz renk, çalan şarkının kapağı ya da kendi resmin. Koyuluk ve bulanıklık ayarlanır.
-- **Noel teması:** Profil fotoğrafına şapka, alt çubuğa ışıklar, ekrana kar. Seçim yapmazsan sadece aralık ayında açılır.
+- **Noel teması:** Karlı bir orman, profil fotoğrafına şapka ve alt çubuğa ışıklar. Işıklar şarkı ilerledikçe yanar, kestiğin ve atladığın yerlerde sönük kalır. Seçim yapmazsan sadece aralık ayında açılır.
 - **Önizleme:** Kesitin başını ve son 3 saniyesini kaydetmeden dinle.
 - **İki dil:** Türkçe ve İngilizce. Spotify'ın dilini izler, istersen menüden seçersin.
+- **Yedek:** Kesitlerini bir dosyaya kaydet, başka bir bilgisayarda geri yükle.
 - **Yerel:** Kesitler ve ayarlar bilgisayarında kalır.
 
 ## Kurulum
+
+### Marketplace'ten
+
+Spotify'da Spicetify **Marketplace**'i aç, **Kesit** ara ve **Install** düğmesine bas.
+
+### Elle
 
 1. [Spicetify'ı kur](https://spicetify.app/docs/getting-started).
 2. `dist/kesit.js` dosyasını `%APPDATA%\spicetify\Extensions` klasörüne kopyala.
@@ -37,18 +45,20 @@ Spicetify, Spotify uygulamasını değiştirir. Spotify'ın kullanım kuralları
 
 | Dosya | Görevi |
 |---|---|
-| `src/segment.js` | Konuma bakıp "sar", "geç" ya da "bekle" kararını verir |
-| `src/store.js` | Kesitleri ve ayarları saklar, bozuk veriyi ayıklar |
+| `src/segment.js` | Konuma bakıp "sar", "geç", "geri dön" ya da "bekle" kararını verir |
+| `src/store.js` | Kesitleri ve ayarları saklar, kesitleri yedekler, bozuk veriyi ayıklar |
 | `src/background.js` | Ayarlardan arka plan CSS'i üretir |
 | `src/christmas.js` | Noel teması |
-| `src/marker.js` | Kesiti Spotify'ın ilerleme çubuğunda gösterir |
+| `src/scene.js` | Noel temasının orman resmini çizer |
+| `src/marker.js` | Kesiti ve atlanacak yerleri Spotify'ın ilerleme çubuğunda gösterir |
 | `src/i18n.js` | Türkçe ve İngilizce metinler |
 | `src/ui.js` | Menü |
 | `src/main.js` | Parçaları Spicetify'a bağlar |
 
 Kesme kararı Spotify'dan bağımsız bir durum makinesidir, bu yüzden Spotify açmadan test edilir. Çözdüğü bazı durumlar:
 
-- **Elle sarma:** Kesitin dışına kendin sararsan eklenti karışmaz. Konum, geçen süreden çok ilerlediyse bunun elle sarma olduğunu anlar.
+- **Elle sarma:** Kesitin dışına ya da atlanacak bir yere kendin sararsan eklenti karışmaz. Konum, geçen süreden çok ilerlediyse bunun elle sarma olduğunu anlar.
+- **Önceki düğmesi:** Şarkının ortasında basınca şarkı en baştan değil kesitten başlar. Arka arkaya iki kez basınca önceki şarkıya geçer. Eklenti bunu konumun ilk saniyeye dönmesinden anlar, bu yüzden elle ilk saniyeye sarmak da kesite götürür.
 - **Eski konum:** Şarkı değişince ilk bildirim önceki şarkının konumunu taşıyabilir. Bu bildirim yanlış sarmaya yol açmaz.
 - **Tek şarkı tekrarı:** Spicetify bu durumda "şarkı değişti" olayı göndermez. Eklenti konumun sondan başa dönmesine bakar.
 - **Kaybolan düğme:** Spotify alt çubuğu yeniden oluşturunca eklenti düğmesi silinebilir. Eklenti düğmeyi izler ve geri koyar.

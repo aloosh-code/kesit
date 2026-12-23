@@ -20,6 +20,10 @@ const TEXT = {
     setEnd: "Sonu buraya",
     hearStart: "Başı dinle",
     hearEnd: "Son 3 saniyeyi dinle",
+    skips: "Atlanacak yerler",
+    skipsHint: "Kesitin içinde çalmasını istemediğin yerler, örneğin uzun bir konuşma.",
+    addSkip: "Atlanacak yer ekle",
+    removeSkip: "Kaldır",
     whenDone: "Kesit bitince",
     playNext: "Sonraki şarkıya geç",
     loop: "Başa dön, tekrar çal",
@@ -41,9 +45,20 @@ const TEXT = {
     snow: "Kar yağsın",
     language: "Dil",
     languageAuto: "Spotify'ın dili",
+    backup: "Yedek",
+    backupHint: "Kesitlerini bir dosyaya kaydet, başka bir bilgisayarda geri yükle. Aynı şarkının kesiti varsa dosyadaki geçerli olur.",
+    saveBackup: "Yedeği kaydet",
+    loadBackup: "Yedek yükle",
+    backupSaved: "Yedek kaydedildi",
+    backupLoaded: "Yüklenen kesit sayısı: {count}",
+    backupEmpty: "Henüz kayıtlı kesitin yok.",
+    backupFailed: "Yedek dosyası kaydedilemedi.",
+    badBackup: "Bu dosyada Kesit yedeği bulunamadı.",
     badTime: "Süreyi 1:23 biçiminde yaz.",
     endTooLate: "Bitiş, şarkının süresinden uzun olamaz.",
     tooShort: "Bitiş, başlangıçtan en az 3 saniye sonra olmalı.",
+    skipTooShort: "Atlanacak yer en az 1 saniye olmalı.",
+    nothingLeft: "Çalacak en az 3 saniye kalmalı. Atlanacak yerleri kısalt.",
     badImage: "Bu resim açılamadı. JPG, PNG veya WebP dene.",
     storageFull: "Kaydedilemedi: Spotify'ın deposu dolu olabilir.",
   },
@@ -61,6 +76,10 @@ const TEXT = {
     setEnd: "End here",
     hearStart: "Hear the start",
     hearEnd: "Hear the last 3 seconds",
+    skips: "Parts to skip",
+    skipsHint: "Parts inside the section you don't want to hear, like a long talking bit.",
+    addSkip: "Add a part to skip",
+    removeSkip: "Remove",
     whenDone: "When the section ends",
     playNext: "Play the next song",
     loop: "Repeat the section",
@@ -82,9 +101,20 @@ const TEXT = {
     snow: "Snowfall",
     language: "Language",
     languageAuto: "Same as Spotify",
+    backup: "Backup",
+    backupHint: "Save your sections to a file and load them on another computer. If a song already has a section, the one in the file is used.",
+    saveBackup: "Save backup",
+    loadBackup: "Load backup",
+    backupSaved: "Backup saved",
+    backupLoaded: "Sections loaded: {count}",
+    backupEmpty: "You have no saved sections yet.",
+    backupFailed: "The backup file couldn't be saved.",
+    badBackup: "No Kesit backup was found in this file.",
     badTime: "Write the time like 1:23.",
     endTooLate: "The end can't be later than the end of the song.",
     tooShort: "The end must be at least 3 seconds after the start.",
+    skipTooShort: "A part to skip must be at least 1 second long.",
+    nothingLeft: "At least 3 seconds must be left to play. Make the skipped parts shorter.",
     badImage: "This picture couldn't be opened. Try a JPG, PNG or WebP file.",
     storageFull: "Couldn't save: Spotify's storage may be full.",
   },
@@ -137,15 +167,53 @@ function formatTime(ms) {
 // Bu sayede Spotify açmadan test edilebilir.
 
 const MIN_LENGTH_MS = 3000;
+const MIN_SKIP_MS = 1000;
+const JOIN_MS = 500; // bundan kısa aralıklar duyulmaz, birleştir
 
 const START_TOLERANCE_MS = 250; // başa bu kadar yakınsak sarmaya gerek yok
 const SETTLE_MS = 1500; // Spotify'ın yeni konumu bildirmesi için tanınan pay
 const GIVE_UP_MS = 3000; // komut sonuç vermezse beklemeyi bırak
 const TRACK_EDGE_MS = 2000; // şarkının en başı / en sonu sayılan aralık
 const NATURAL_END_MS = 500; // bitişe bu kadar yakın son, şarkının kendi sonudur
+const RESTART_MS = 1000; // "önceki" düğmesinden sonra konumun düştüğü aralık
+const DOUBLE_PRESS_MS = 3000; // iki basış bu kadar yakınsa önceki şarkı isteniyordur
+
+// Atlanacak yerleri sıralar, kesite sığdırır, üst üste binenleri birleştirir.
+function arrangeSkips(skips, start, end) {
+  const arranged = [];
+  for (const skip of [...skips].sort((a, b) => a.start - b.start)) {
+    const next = { start: Math.max(start, Math.round(skip.start)), end: Math.min(end, Math.round(skip.end)) };
+    if (next.end - next.start < JOIN_MS) continue;
+    const last = arranged.at(-1);
+    if (last && next.start - last.end < JOIN_MS) last.end = Math.max(last.end, next.end);
+    else arranged.push(next);
+  }
+  return arranged;
+}
+
+function leavesEnough(skips, start, end) {
+  return skips.reduce((left, skip) => left - (skip.end - skip.start), end - start) >= MIN_LENGTH_MS;
+}
+
+// Depodan ya da yedekten gelen listeyi ayıklar. Çalacak yer kalmıyorsa hiçbirini almaz.
+function cleanSkips(raw, start, end) {
+  if (!Array.isArray(raw)) return [];
+  const skips = arrangeSkips(raw.filter((s) => s && Number.isFinite(s.start) && Number.isFinite(s.end)), start, end);
+  return leavesEnough(skips, start, end) ? skips : [];
+}
+
+// Atlama kesitin başına ya da sonuna değiyorsa çalınan aralık o kadar kısalır.
+function playedRange({ start, end, skips = [] }) {
+  const range = { start, end };
+  if (skips.length > 0) {
+    if (skips[0].start - start < JOIN_MS) range.start = skips[0].end;
+    if (end - skips.at(-1).end < JOIN_MS) range.end = skips.at(-1).start;
+  }
+  return range;
+}
 
 // Hata olursa error, i18n.js içindeki metnin anahtarıdır.
-function validateSegment({ start, end, after }, duration) {
+function validateSegment({ start, end, after, skips = [] }, duration) {
   if (!Number.isFinite(start) || !Number.isFinite(end)) {
     return { ok: false, error: "badTime" };
   }
@@ -156,11 +224,17 @@ function validateSegment({ start, end, after }, duration) {
     return { ok: false, error: "tooShort" };
   }
   // Spicetify'da seek(1) "1 ms" değil "%100" demek. 0 ve 1 aynı sayılır.
-  const safeStart = start <= 1 ? 0 : Math.round(start);
-  return {
-    ok: true,
-    segment: { start: safeStart, end: Math.round(end), after: after === "loop" ? "loop" : "next" },
-  };
+  const segment = { start: start <= 1 ? 0 : Math.round(start), end: Math.round(end), after: after === "loop" ? "loop" : "next" };
+
+  for (const skip of skips) {
+    if (!Number.isFinite(skip.start) || !Number.isFinite(skip.end)) return { ok: false, error: "badTime" };
+    if (skip.end > duration) return { ok: false, error: "endTooLate" };
+    if (skip.end - skip.start < MIN_SKIP_MS) return { ok: false, error: "skipTooShort" };
+  }
+  const arranged = arrangeSkips(skips, segment.start, segment.end);
+  if (!leavesEnough(arranged, segment.start, segment.end)) return { ok: false, error: "nothingLeft" };
+  if (arranged.length > 0) segment.skips = arranged;
+  return { ok: true, segment };
 }
 
 // Yeni bir şarkı başladığındaki durum.
@@ -173,29 +247,59 @@ function followPlayback(position, now) {
   return { phase: "playing", last: position, lastAt: now };
 }
 
-function seekTo(target, now) {
-  return { state: { phase: "seeking", since: now, target }, command: { type: "seek", to: target } };
+// Eklentinin kendi başlattığı sarmanın yerine varmasını bekleme durumu.
+function seekingTo(target, now) {
+  return { phase: "seeking", since: now, target };
 }
 
-// Bir ilerleme bildirimi işler: { state: yeni durum, command: null | seek | next }
+// "Önceki" düğmesi şarkı ilerlemişken şarkıyı değiştirmez, konumu sıfıra çeker.
+function isRestart(state, position) {
+  return state.phase === "playing" && position < RESTART_MS && state.last - position > RESTART_MS;
+}
+
+// Duraklatmadan dönüş. Saat yeniden kurulmazsa duraklamada yapılan
+// elle sarma "çalarak geçildi" sanılır.
+function resumePlayback(state, position, now) {
+  if (state.phase !== "playing") return state;
+  return isRestart(state, position) ? startPlayback(now) : { ...state, last: position, lastAt: now };
+}
+
+function seekTo(target, now) {
+  return { state: seekingTo(target, now), command: { type: "seek", to: target } };
+}
+
+// Bir ilerleme bildirimi işler: { state: yeni durum, command: null | seek | next | back }
 function step(state, { segment, position, duration, now }) {
-  const follow = { state: followPlayback(position, now), command: null };
+  const follow = { state: { ...followPlayback(position, now), restartedAt: state.restartedAt }, command: null };
   const wait = { state, command: null };
   if (!segment) return follow;
 
+  const { start, end: lastMoment } = playedRange(segment);
+  // Beklerken from noktasından buraya kadar çalındıysa, aradaki atlama ve bitiş kaçmasın.
+  const followFrom = (from) => {
+    const played = position >= from && position - from <= now - state.since + 1000;
+    return played ? { state: { ...follow.state, last: from, lastAt: state.since }, command: null } : follow;
+  };
+
   if (state.phase === "starting") {
-    if (position < segment.start - START_TOLERANCE_MS) return seekTo(segment.start, now);
+    if (position < start - START_TOLERANCE_MS) return seekTo(start, now);
     // İlk bildirimler önceki şarkının konumunu taşıyabilir, biraz bekle.
-    return now - state.since >= SETTLE_MS ? follow : wait;
+    return now - state.since >= SETTLE_MS ? followFrom(start) : wait;
   }
 
   if (state.phase === "seeking") {
     const arrived = Math.abs(position - state.target) <= SETTLE_MS;
-    return arrived || now - state.since >= GIVE_UP_MS ? follow : wait;
+    return arrived || now - state.since >= GIVE_UP_MS ? followFrom(state.target) : wait;
   }
 
   if (state.phase === "ending") {
     return now - state.since >= GIVE_UP_MS ? follow : wait;
+  }
+
+  // Listenin ilk şarkısıysa gidecek yer yoktur, şarkı baştan başlamış sayılır.
+  if (state.phase === "leaving") {
+    if (now - state.since < GIVE_UP_MS) return wait;
+    return step(startPlayback(now), { segment, position, duration, now });
   }
 
   // Tek şarkı tekrarında "songchange" gelmez, konum sondan başa döner.
@@ -203,18 +307,29 @@ function step(state, { segment, position, duration, now }) {
     return step(startPlayback(now), { segment, position, duration, now });
   }
 
-  const loops = segment.after === "loop";
-  const endsNaturally = segment.end >= duration - NATURAL_END_MS;
-  if (endsNaturally && !loops) return follow;
+  if (isRestart(state, position) && position < start - START_TOLERANCE_MS) {
+    // Kesitin başına dönünce konum hep ileride kalır, Spotify ikinci basışı da
+    // "başa al" sayar. Önceki şarkıya biz geçmezsek düğme hep aynı şarkıda kalır.
+    if (now - state.restartedAt <= DOUBLE_PRESS_MS) {
+      return { state: { phase: "leaving", since: now }, command: { type: "back" } };
+    }
+    const restart = seekTo(start, now);
+    return { ...restart, state: { ...restart.state, restartedAt: now } };
+  }
 
-  const end = Math.min(segment.end, duration - NATURAL_END_MS);
-  const crossedEnd = state.last < end && position >= end;
   // Konum geçen süreden çok ilerlediyse kullanıcı elle sarmıştır, karışma.
-  const playedThere = position - state.last <= now - state.lastAt + 1000;
-  if (!crossedEnd || !playedThere) return follow;
+  const playedHere = position - state.last <= now - state.lastAt + 1000;
+  const crossed = (point) => playedHere && state.last < point && position >= point;
 
-  if (loops) return seekTo(segment.start, now);
-  return { state: { phase: "ending", since: now }, command: { type: "next" } };
+  const loops = segment.after === "loop";
+  const endsNaturally = lastMoment >= duration - NATURAL_END_MS;
+  if ((loops || !endsNaturally) && crossed(Math.min(lastMoment, duration - NATURAL_END_MS))) {
+    if (loops) return seekTo(start, now);
+    return { state: { phase: "ending", since: now }, command: { type: "next" } };
+  }
+
+  const skip = segment.skips?.find((s) => crossed(s.start) && position < s.end);
+  return skip ? seekTo(skip.end, now) : follow;
 }
 
 // --- src/store.js ---
@@ -264,7 +379,11 @@ function cleanSegments(raw) {
     ([, s]) => s && Number.isFinite(s.start) && Number.isFinite(s.end) && s.start >= 0 && s.end > s.start,
   );
   return Object.fromEntries(
-    valid.map(([uri, s]) => [uri, { start: s.start, end: s.end, after: s.after === "loop" ? "loop" : "next" }]),
+    valid.map(([uri, s]) => {
+      const segment = { start: s.start, end: s.end, after: s.after === "loop" ? "loop" : "next" };
+      const skips = cleanSkips(s.skips, s.start, s.end);
+      return [uri, skips.length > 0 ? { ...segment, skips } : segment];
+    }),
   );
 }
 
@@ -296,7 +415,29 @@ function createStore(storage) {
     return true;
   }
 
+  // Yedekte ayarlar yok, sadece kesitler var. app alanı başka dosyaları ayırt eder.
+  function exportBackup() {
+    return JSON.stringify({ app: "kesit", version: 1, segments }, null, 2);
+  }
+
+  // Dosyadaki kesitleri ekler. Aynı şarkıda dosyadaki kazanır, diğerleri kalır.
+  function importBackup(text) {
+    let backup;
+    try {
+      backup = JSON.parse(text);
+    } catch {
+      return { error: "badBackup" };
+    }
+    const incoming = backup?.app === "kesit" ? cleanSegments(backup.segments) : {};
+    const count = Object.keys(incoming).length;
+    if (count === 0) return { error: "badBackup" };
+    return commitSegments({ ...segments, ...incoming }) ? { count } : { error: "storageFull" };
+  }
+
   return {
+    exportBackup,
+    importBackup,
+    countSegments: () => Object.keys(segments).length,
     getSegment: (uri) => (Object.hasOwn(segments, uri) ? segments[uri] : null),
     setSegment: (uri, segment) => commitSegments({ ...segments, [uri]: segment }),
     removeSegment(uri) {
@@ -313,49 +454,99 @@ function createStore(storage) {
   };
 }
 
+// --- src/scene.js ---
+// Noel temasının arka planı: gece, çam ormanı ve kar. Her açılışta aynı orman çizilir.
+
+function forest(base, height, spacing, seed) {
+  let random = seed;
+  const next = () => (random = (random * 16807) % 2147483647) / 2147483647;
+  let path = "";
+  for (let x = -20; x < 1480; x += spacing * (0.6 + next() * 0.9)) {
+    const h = height * (0.55 + next() * 0.6);
+    const top = base + next() * 10 - h;
+    // Bir çam, üst üste binen üç üçgendir.
+    for (let i = 0; i < 3; i++) {
+      const half = h * 0.42 * (0.42 + i * 0.29);
+      const bottom = Math.round(top + h * (0.46 + i * 0.27));
+      path += `M${Math.round(x)} ${Math.round(top + h * i * 0.24)}L${Math.round(x + half)} ${bottom}H${Math.round(x - half)}Z`;
+    }
+  }
+  return path;
+}
+
+function winterScene() {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='1440' height='900' viewBox='0 0 1440 900'>
+<linearGradient id='n' x2='0' y2='1'><stop stop-color='#0a1420'/><stop offset='1' stop-color='#2e5a62'/></linearGradient>
+<path d='M0 0H1440V900H0Z' fill='url(#n)'/>
+<path d='${forest(690, 210, 58, 11)}M0 672H1440V900H0Z' fill='#1f444d'/>
+<path d='${forest(770, 290, 96, 5)}M0 690H1440V900H0Z' fill='#0e2528'/>
+<path d='M0 742C420 696 860 780 1440 726V900H0Z' fill='#486972'/>
+<path d='M0 786C520 728 980 810 1440 760V900H0Z' fill='#7596a0'/>
+</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 // --- src/christmas.js ---
-// Noel teması: profil fotoğrafına şapka, alt çubuğa ışıklar, ekrana kar.
+// Noel teması: profil fotoğrafına şapka, alt çubuğa ışıklar, kapağa ve ekrana kar.
 
 const SNOWFLAKES = 40;
+const LIGHTS = 32;
+const LIGHT_COLORS = ["#f0525b", "#ffc46b", "#5fc08c", "#8cc9e8"];
 
-const HAT_SVG = `<svg viewBox="0 0 64 50" width="28" height="22">
-<path d="M9 36C11 17 24 3 37 5c11 2 18 14 20 29l-7 1c-1-6-3-11-7-14 2 5 4 10 4 15z" fill="#d8141f"/>
-<path d="M22 36c2-10 7-19 15-24-2 8 0 16 6 24z" fill="#a90d17"/>
-<rect x="4" y="32" width="47" height="13" rx="6.5" fill="#fff"/>
-<circle cx="55" cy="36" r="6.5" fill="#fff"/>
-<path d="M9 42q19 4 37 0" fill="none" stroke="#d5dbe3" stroke-width="2" stroke-linecap="round"/>
+const HAT_SVG = `<svg viewBox="0 0 96 80" width="35" height="29">
+<path d="M17 56C19 29 37 8 59 10c16 1 25 15 27 30l-9 2c-2-8-7-14-14-16 5 8 8 18 9 30Z" fill="#c8323c"/>
+<path d="M40 52c2-14 9-24 23-26 5 8 8 18 9 30Z" fill="#9e2430"/>
+<path d="M11 55q34-14 68 0 8 6 1 14Q45 56 10 69 3 61 11 55Z" fill="#f3f6f4"/>
+<path d="M12 66q33-13 66 0" fill="none" stroke="#c9d6d0" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="83" cy="45" r="8.5" fill="#f3f6f4"/>
 </svg>`;
 
-// Yan yana tekrarlanan ışık dizisi. İki katman sırayla parlar.
-function lights(first, second, wire) {
-  const cord = wire ? "<path d='M0 2Q30 9 60 2T120 2' fill='none' stroke='#3d5a45' stroke-width='1.5'/>" : "";
-  const offset = wire ? 0 : 30;
-  const bulb = (x, color) => `<ellipse cx='${x + offset}' cy='9' rx='3' ry='4' fill='${color}'/>`;
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='14'>${cord}${bulb(15, first)}${bulb(75, second)}</svg>`;
+function svgUrl(svg) {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
+// Bir kablo sarkması iki ışık genişliğindedir, çubukla birlikte esner.
+const WIRE = svgUrl(
+  "<svg xmlns='http://www.w3.org/2000/svg' width='90' height='8' viewBox='0 0 90 8' preserveAspectRatio='none'><path d='M0 1Q45 11 90 1' fill='none' stroke='#5b7476' stroke-width='1.2'/></svg>",
+);
+
+const SNOW_CAP = svgUrl(
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 16'><path d='M1 9C1 4 6 2 12 3c5-4 13-3 17 0 6-3 13-3 17 1 6-2 16-1 17 4 0 4-4 4-6 3-2 5-7 4-8 0-4 2-8 1-10-1-2 5-8 5-9 0-4 2-9 2-12 0-2 4-8 3-9 0-4 2-8 2-8-1Z' fill='#f3f6f4'/></svg>",
+);
+
 const CHRISTMAS_CSS = `
 [data-testid="user-widget-link"] { position: relative; overflow: visible !important; }
-#kesit-hat { position: absolute; top: -6px; left: 5px; z-index: 1; line-height: 0; pointer-events: none; transform: rotate(-25deg); transform-origin: 12px 17px; }
+#kesit-hat { position: absolute; top: -8px; left: 6px; z-index: 1; line-height: 0; pointer-events: none; }
 #kesit-hat svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)); }
 .Root__now-playing-bar { position: relative; }
-.Root__now-playing-bar::before, .Root__now-playing-bar::after {
-  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 14px; pointer-events: none;
+#kesit-lights {
+  position: absolute; inset: 0 0 auto; height: 8px; display: flex; pointer-events: none;
+  background: ${WIRE} 0 0 / ${200 / LIGHTS}% 100% repeat-x;
 }
-.Root__now-playing-bar::before { background: ${lights("#ff4b4b", "#ffd23f", true)} repeat-x; animation: kesit-twinkle 2.4s ease-in-out infinite; }
-.Root__now-playing-bar::after { background: ${lights("#35d06a", "#4bb3ff", false)} repeat-x; animation: kesit-twinkle 2.4s ease-in-out -1.2s infinite; }
-html #kesit-marker { background: repeating-linear-gradient(45deg, #ff4b4b 0 5px, #1ed760 5px 10px); }
+#kesit-lights i {
+  position: relative; flex: 1; height: 14px; color: var(--light); opacity: 0.4; transition: opacity 0.4s;
+}
+#kesit-lights i::before, #kesit-lights i::after { content: ""; position: absolute; left: 50%; translate: -50%; }
+#kesit-lights i::before { top: 2px; width: 4px; height: 4px; border-radius: 1px; background: #2b3b3d; }
+#kesit-lights i::after { top: 5px; width: 7px; height: 9px; border-radius: 50%; background: currentColor; }
+#kesit-lights i[data-state="lit"] { opacity: 1; }
+#kesit-lights i[data-state="lit"]::after { box-shadow: 0 1px 8px 1px currentColor; }
+#kesit-lights i[data-state="off"] { opacity: 1; color: #34474a; }
+html #kesit-marker { background: #ffc46b; }
+html #kesit-marker::before, html #kesit-marker::after { background: #ffc46b; }
+.main-coverSlotCollapsed-container::after {
+  content: ""; position: absolute; top: -11%; left: -2%; width: 104%; aspect-ratio: 4; pointer-events: none;
+  background: ${SNOW_CAP} center / contain no-repeat;
+}
 #kesit-snow { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
 #kesit-snow i {
   position: absolute; top: -10px; border-radius: 50%; background: #fff;
   animation: kesit-fall linear infinite;
 }
 @keyframes kesit-fall { to { transform: translate(var(--drift), calc(100vh + 20px)); } }
-@keyframes kesit-twinkle { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) {
   #kesit-snow { display: none; }
-  .Root__now-playing-bar::before, .Root__now-playing-bar::after { animation: none; }
+  #kesit-lights i { transition: none; }
 }
 `;
 
@@ -378,6 +569,38 @@ function makeSnowflake(random = Math.random) {
   };
 }
 
+// Işık dizisi şarkının tamamıdır: çalınan yer yanar, sırası gelmeyen soluk durur,
+// kesitin dışı ve atlanan yerler sönük kalır.
+function lightStates(count, segment, duration, position) {
+  return Array.from({ length: count }, (_, i) => {
+    const at = ((i + 0.5) / count) * duration;
+    const inside = (part) => at >= part.start && at < part.end;
+    if (segment && (!inside(segment) || segment.skips?.some(inside))) return "off";
+    return at <= position ? "lit" : "wait";
+  });
+}
+
+function updateLights(segment, duration, position) {
+  const lights = document.getElementById("kesit-lights");
+  if (!lights) return;
+  lightStates(LIGHTS, segment, duration, position).forEach((state, i) => {
+    const light = lights.children[i];
+    if (light.dataset.state !== state) light.dataset.state = state;
+  });
+}
+
+function buildLights() {
+  const lights = document.createElement("div");
+  lights.id = "kesit-lights";
+  lights.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < LIGHTS; i++) {
+    const light = document.createElement("i");
+    light.style.setProperty("--light", LIGHT_COLORS[i % LIGHT_COLORS.length]);
+    lights.append(light);
+  }
+  return lights;
+}
+
 function buildSnow() {
   const snow = document.createElement("div");
   snow.id = "kesit-snow";
@@ -397,12 +620,14 @@ function applyChristmas(settings) {
   const on = isChristmasOn(settings);
   const style = document.getElementById("kesit-christmas-style");
   const snow = document.getElementById("kesit-snow");
+  const lights = document.getElementById("kesit-lights");
   let hat = document.getElementById("kesit-hat");
 
   if (!on) {
     style?.remove();
     snow?.remove();
     hat?.remove();
+    lights?.remove();
     return;
   }
 
@@ -424,6 +649,8 @@ function applyChristmas(settings) {
     profile.append(hat);
   }
 
+  if (!lights) document.querySelector(".Root__now-playing-bar")?.append(buildLights());
+
   if (settings.snow && !snow) document.body.append(buildSnow());
   if (!settings.snow) snow?.remove();
 }
@@ -431,8 +658,7 @@ function applyChristmas(settings) {
 // --- src/background.js ---
 // Ayarlardan arka plan CSS'i üretir.
 
-const CHRISTMAS_NIGHT =
-  "radial-gradient(circle at 15% 0%, #8f1d22, transparent 55%), radial-gradient(circle at 90% 100%, #1a6b3a, transparent 60%), #0c1f17";
+const CHRISTMAS_NIGHT = `#0a1420 url("${winterScene()}") center bottom / cover no-repeat`;
 
 // Zil, süre ve ses gibi soluk yazılar bu çubuklarda durur, hep okunur kalmalı.
 const MIN_BAR_DIM = 60;
@@ -524,7 +750,7 @@ function applyBackground(settings, cover) {
 }
 
 // --- src/marker.js ---
-// Kesiti Spotify'ın kendi ilerleme çubuğunda yeşil gösterir.
+// Kesiti Spotify'ın kendi ilerleme çubuğunda yeşil, atlanacak yerleri kırmızı gösterir.
 
 const TRACK_SELECTOR = '[data-testid="playback-progressbar"] .x-progressBar-progressBarTrack';
 
@@ -540,6 +766,8 @@ const MARKER_CSS = `
 }
 #kesit-marker::before { left: 0; }
 #kesit-marker::after { right: 0; }
+/* Çubuktan yüksektir, beyaz dolgu üstünden geçince de altından ve üstünden görünür. */
+#kesit-marker i { position: absolute; inset-block: -3px; border-radius: 1px; background: #ff5c6c; }
 `;
 
 // Kesitin çubuktaki yeri, yüzde olarak.
@@ -547,6 +775,12 @@ function markerPosition(segment, duration) {
   const percent = (ms) => Math.min(100, Math.max(0, (ms / duration) * 100));
   const left = percent(segment.start);
   return { left, width: percent(segment.end) - left };
+}
+
+// Atlanacak yerler işaretin içine çizilir, yüzdeler kesitin uzunluğuna göredir.
+function skipPositions({ start, end, skips = [] }) {
+  const percent = (ms) => (ms / (end - start)) * 100;
+  return skips.map((skip) => ({ left: percent(skip.start - start), width: percent(skip.end - skip.start) }));
 }
 
 function showMarker(segment, duration) {
@@ -575,6 +809,12 @@ function showMarker(segment, duration) {
   const { left, width } = markerPosition(segment, duration);
   marker.style.left = `${left}%`;
   marker.style.width = `${width}%`;
+  marker.replaceChildren(...skipPositions(segment).map((skip) => {
+    const part = document.createElement("i");
+    part.style.left = `${skip.left}%`;
+    part.style.width = `${skip.width}%`;
+    return part;
+  }));
 }
 
 // --- src/ui.js ---
@@ -605,6 +845,10 @@ const MENU_CSS = `
 .kesit :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .kesit .kesit-bar { position: relative; height: 8px; border-radius: 4px; background: #4d4d4d; }
 .kesit .kesit-range { position: absolute; inset-block: 0; border-radius: 4px; background: var(--spice-button, #1ed760); }
+.kesit .kesit-skip-range { position: absolute; inset-block: 0; background: #ff5c6c; }
+.kesit h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.kesit .kesit-skips { display: grid; gap: 10px; }
+.kesit .kesit-skips:empty { display: none; }
 .kesit input.kesit-seek {
   position: absolute; top: -8px; left: -8px; width: calc(100% + 16px); height: 24px; margin: 0;
   appearance: none; background: transparent; cursor: pointer;
@@ -642,6 +886,29 @@ async function shrinkImage(file) {
   return canvas.toDataURL("image/jpeg", 0.82);
 }
 
+// Kullanıcı pencereyi kapatırsa false döner.
+async function saveTextFile(name, text) {
+  if (!globalThis.showSaveFilePicker) {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    el("a", { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return true;
+  }
+  try {
+    const handle = await showSaveFilePicker({
+      suggestedName: name,
+      types: [{ accept: { "application/json": [".json"] } }],
+    });
+    const file = await handle.createWritable();
+    await file.write(text);
+    await file.close();
+    return true;
+  } catch (error) {
+    if (error.name === "AbortError") return false;
+    throw error;
+  }
+}
+
 function buildSegmentSection(app) {
   const track = app.getTrack();
   if (!track) {
@@ -661,6 +928,9 @@ function buildSegmentSection(app) {
   after.value = saved?.after ?? "next";
 
   const range = el("div", { className: "kesit-range" });
+  const skipRanges = el("div");
+  const skipList = el("div", { className: "kesit-skips" });
+  let skipRows = [];
   const seek = el("input", { type: "range", className: "kesit-seek", min: 0, max: track.duration, step: 100 });
   seek.setAttribute("aria-label", t("playhead"));
   const position = el("span", { className: "kesit-muted" });
@@ -668,20 +938,80 @@ function buildSegmentSection(app) {
   const remove = el("button", { type: "button", textContent: t("remove"), hidden: !saved });
 
   // Süre onda bire yuvarlanarak gösterildiği için bitiş, şarkıyı biraz aşabilir.
+  function readEnd(input) {
+    const ms = parseTime(input.value);
+    const overshoot = ms !== null && ms > track.duration && ms - track.duration < 1000;
+    return overshoot ? track.duration : ms;
+  }
+
   function readTimes() {
-    const endMs = parseTime(end.value);
-    const overshoot = endMs !== null && endMs > track.duration && endMs - track.duration < 1000;
-    return { start: parseTime(start.value), end: overshoot ? track.duration : endMs, after: after.value };
+    return {
+      start: parseTime(start.value),
+      end: readEnd(end),
+      after: after.value,
+      skips: skipRows.map((row) => ({ start: parseTime(row.start.value), end: readEnd(row.end) })),
+    };
+  }
+
+  function placeOnBar(node, from, to) {
+    node.hidden = from === null || to === null || from >= to;
+    if (node.hidden) return;
+    node.style.left = `${(from / track.duration) * 100}%`;
+    node.style.right = `${Math.max(0, 100 - (to / track.duration) * 100)}%`;
   }
 
   function drawRange() {
     const times = readTimes();
-    const valid = times.start !== null && times.end !== null && times.start < times.end;
-    range.hidden = !valid;
-    if (!valid) return;
-    range.style.left = `${(times.start / track.duration) * 100}%`;
-    range.style.right = `${Math.max(0, 100 - (times.end / track.duration) * 100)}%`;
+    placeOnBar(range, times.start, times.end);
+    skipRanges.replaceChildren(...times.skips.map((skip) => {
+      const part = el("div", { className: "kesit-skip-range" });
+      placeOnBar(part, skip.start, skip.end);
+      return part;
+    }));
   }
+
+  function addSkipRow(from, to) {
+    const row = {
+      start: el("input", { type: "text", value: formatTime(from), oninput: drawRange }),
+      end: el("input", { type: "text", value: formatTime(to), oninput: drawRange }),
+    };
+    row.node = el("div", { className: "kesit-row" },
+      field(t("start"), row.start),
+      el("button", { type: "button", textContent: t("setStart"), onclick: () => takePosition(row.start) }),
+      field(t("end"), row.end),
+      el("button", { type: "button", textContent: t("setEnd"), onclick: () => takePosition(row.end) }),
+      el("button", {
+        type: "button",
+        textContent: t("removeSkip"),
+        onclick: () => {
+          skipRows = skipRows.filter((other) => other !== row);
+          row.node.remove();
+          addSkip.focus();
+          drawRange();
+        },
+      }));
+    skipRows.push(row);
+    skipList.append(row.node);
+    return row;
+  }
+
+  function showSkips(skips = []) {
+    skipRows = [];
+    skipList.replaceChildren();
+    for (const skip of skips) addSkipRow(skip.start, skip.end);
+    drawRange();
+  }
+
+  // Yeni satır dinlenen yerden başlar, 10 saniye sürer.
+  const addSkip = el("button", {
+    type: "button",
+    textContent: t("addSkip"),
+    onclick: () => {
+      const from = Math.min(currentPosition(), Math.max(0, track.duration - 10_000));
+      addSkipRow(from, Math.min(from + 10_000, track.duration)).start.focus();
+      drawRange();
+    },
+  });
 
   // Sürüklerken ve Spotify yeni yere varana dek işaret kullanıcının bıraktığı yerde kalır.
   let dragging = false;
@@ -735,7 +1065,9 @@ function buildSegmentSection(app) {
 
   function save() {
     error.textContent = app.saveSegment(track, readTimes()) ?? "";
-    if (!error.textContent) remove.hidden = false;
+    if (error.textContent) return;
+    remove.hidden = false;
+    showSkips(app.store.getSegment(track.uri).skips); // birleşen ya da kısalan yerler görünsün
   }
 
   start.oninput = drawRange;
@@ -746,14 +1078,14 @@ function buildSegmentSection(app) {
     start.value = formatTime(0);
     end.value = formatTime(track.duration);
     remove.hidden = true;
-    drawRange();
+    showSkips();
   };
-  drawRange();
+  showSkips(saved?.skips);
 
   const node = el("section", {},
     el("h2", { textContent: t("segment") }),
     el("p", {}, el("strong", { textContent: track.name }), " ", position),
-    el("div", { className: "kesit-bar" }, range, seek),
+    el("div", { className: "kesit-bar" }, range, skipRanges, seek),
     el("div", { className: "kesit-row" },
       field(t("start"), start),
       el("button", { type: "button", textContent: t("setStart"), onclick: () => takePosition(start) }),
@@ -769,6 +1101,10 @@ function buildSegmentSection(app) {
           listenFrom(endMs === null ? null : endMs - 3000);
         },
       })),
+    el("h3", { textContent: t("skips") }),
+    el("p", { className: "kesit-muted", textContent: t("skipsHint") }),
+    skipList,
+    el("div", { className: "kesit-row" }, addSkip),
     el("div", { className: "kesit-row" }, field(t("whenDone"), after)),
     error,
     el("div", { className: "kesit-row" },
@@ -861,6 +1197,41 @@ function buildLookSection(app, rebuild) {
     error);
 }
 
+function buildBackupSection(app, rebuild) {
+  const error = el("p", { className: "kesit-error", role: "alert" });
+  const file = el("input", { type: "file", accept: ".json,application/json", hidden: true });
+
+  async function save() {
+    error.textContent = "";
+    if (app.store.countSegments() === 0) {
+      error.textContent = t("backupEmpty");
+      return;
+    }
+    try {
+      if (await saveTextFile("kesit-yedek.json", app.store.exportBackup())) app.notify(t("backupSaved"));
+    } catch {
+      error.textContent = t("backupFailed");
+    }
+  }
+
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    const text = await file.files[0].text().catch(() => "");
+    file.value = ""; // aynı dosya yeniden seçilebilsin
+    error.textContent = app.loadBackup(text) ?? "";
+    if (!error.textContent) rebuild();
+  };
+
+  return el("section", {},
+    el("h2", { textContent: t("backup") }),
+    el("p", { className: "kesit-muted", textContent: t("backupHint") }),
+    el("div", { className: "kesit-row" },
+      el("button", { type: "button", textContent: t("saveBackup"), onclick: save }),
+      el("button", { type: "button", textContent: t("loadBackup"), onclick: () => file.click() }),
+      file),
+    error);
+}
+
 function buildMenu(app) {
   if (!document.getElementById("kesit-menu-style")) {
     document.head.append(el("style", { id: "kesit-menu-style", textContent: MENU_CSS }));
@@ -870,10 +1241,12 @@ function buildMenu(app) {
   const enabled = el("input", { type: "checkbox", checked: app.store.getSettings().enabled });
   enabled.onchange = () => app.changeSettings({ enabled: enabled.checked });
 
+  const rebuild = () => node.replaceWith(buildMenu(app));
   const node = el("div", { className: "kesit" },
     segment.node,
     el("label", { className: "kesit-check" }, enabled, el("span", { textContent: t("enabled") })),
-    buildLookSection(app, () => node.replaceWith(buildMenu(app))));
+    buildLookSection(app, rebuild),
+    buildBackupSection(app, rebuild));
 
   segment.update();
   // Menü kapanınca (sayfadan kalkınca) saat de dursun.
@@ -917,6 +1290,7 @@ function start() {
     const track = getTrack();
     const segment = track && store.getSettings().enabled ? store.getSegment(track.uri) : null;
     showMarker(segment, track?.duration);
+    updateLights(segment, track?.duration, Player.getProgress());
   }
 
   // Spotify çubukları yeniden oluşturursa eklediğimiz parçalar silinir, geri koy.
@@ -933,7 +1307,11 @@ function start() {
     getTrack,
     getPosition: () => Player.getProgress(),
     // seek(1) "%100" demek olduğu için çok küçük değerleri sıfıra çek.
-    seek: (ms) => Player.seek(ms <= 1 ? 0 : Math.round(ms)),
+    seek(ms) {
+      const target = ms <= 1 ? 0 : Math.round(ms);
+      playback = seekingTo(target, Date.now());
+      Player.seek(target);
+    },
     play: () => {
       if (!Player.isPlaying()) Player.play();
     },
@@ -946,9 +1324,10 @@ function start() {
 
       if (getTrack()?.uri === track.uri) {
         const position = Player.getProgress();
-        const outside = position < result.segment.start || position >= result.segment.end;
-        if (outside && store.getSettings().enabled) Player.seek(result.segment.start);
-        playback = followPlayback(outside ? result.segment.start : position, Date.now());
+        const range = playedRange(result.segment);
+        const outside = position < range.start || position >= range.end;
+        if (outside && store.getSettings().enabled) app.seek(range.start);
+        else playback = followPlayback(position, Date.now());
       }
       refresh();
       Spicetify.showNotification(t("saved"));
@@ -959,6 +1338,14 @@ function start() {
       refresh();
       return null;
     },
+    loadBackup(text) {
+      const result = store.importBackup(text);
+      if (result.error) return t(result.error);
+      refresh();
+      Spicetify.showNotification(t("backupLoaded").replace("{count}", result.count));
+      return null;
+    },
+    notify: (text) => Spicetify.showNotification(text),
     changeSettings(changes) {
       if (!store.updateSettings(changes)) return t("storageFull");
       refresh();
@@ -978,10 +1365,9 @@ function start() {
     refresh();
   });
 
-  // Duraklatılınca ilerleme bildirimi kesilir. Dönüşte saati yeniden kur,
-  // yoksa duraklamada yapılan elle sarma "çalarak geçildi" sanılır.
+  // Duraklatılınca ilerleme bildirimi kesilir, dönüşte durumu tazele.
   Player.addEventListener("onplaypause", () => {
-    if (playback.phase === "playing") playback = followPlayback(Player.getProgress(), Date.now());
+    playback = resumePlayback(playback, Player.getProgress(), Date.now());
   });
 
   Player.addEventListener("onprogress", (event) => {
@@ -993,6 +1379,7 @@ function start() {
     playback = result.state;
     if (result.command?.type === "seek") Player.seek(result.command.to);
     if (result.command?.type === "next") Player.next();
+    if (result.command?.type === "back") Player.back();
   });
 
   refresh();

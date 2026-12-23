@@ -2,7 +2,7 @@
 // Kural: import'lar tek satır, export'lar bildirimin başında olmalı.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
-const ORDER = ["i18n", "time", "segment", "store", "christmas", "background", "marker", "ui", "main"];
+const ORDER = ["i18n", "time", "segment", "store", "scene", "christmas", "background", "marker", "ui", "main"];
 const OUTPUT = new URL("../dist/kesit.js", import.meta.url);
 
 const parts = await Promise.all(

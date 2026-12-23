@@ -1,45 +1,63 @@
-// Noel teması: profil fotoğrafına şapka, alt çubuğa ışıklar, ekrana kar.
+// Noel teması: profil fotoğrafına şapka, alt çubuğa ışıklar, kapağa ve ekrana kar.
 
 const SNOWFLAKES = 40;
+const LIGHTS = 32;
+const LIGHT_COLORS = ["#f0525b", "#ffc46b", "#5fc08c", "#8cc9e8"];
 
-const HAT_SVG = `<svg viewBox="0 0 64 50" width="28" height="22">
-<path d="M9 36C11 17 24 3 37 5c11 2 18 14 20 29l-7 1c-1-6-3-11-7-14 2 5 4 10 4 15z" fill="#d8141f"/>
-<path d="M22 36c2-10 7-19 15-24-2 8 0 16 6 24z" fill="#a90d17"/>
-<rect x="4" y="32" width="47" height="13" rx="6.5" fill="#fff"/>
-<circle cx="55" cy="36" r="6.5" fill="#fff"/>
-<path d="M9 42q19 4 37 0" fill="none" stroke="#d5dbe3" stroke-width="2" stroke-linecap="round"/>
+const HAT_SVG = `<svg viewBox="0 0 96 80" width="35" height="29">
+<path d="M17 56C19 29 37 8 59 10c16 1 25 15 27 30l-9 2c-2-8-7-14-14-16 5 8 8 18 9 30Z" fill="#c8323c"/>
+<path d="M40 52c2-14 9-24 23-26 5 8 8 18 9 30Z" fill="#9e2430"/>
+<path d="M11 55q34-14 68 0 8 6 1 14Q45 56 10 69 3 61 11 55Z" fill="#f3f6f4"/>
+<path d="M12 66q33-13 66 0" fill="none" stroke="#c9d6d0" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="83" cy="45" r="8.5" fill="#f3f6f4"/>
 </svg>`;
 
-// Yan yana tekrarlanan ışık dizisi. İki katman sırayla parlar.
-function lights(first, second, wire) {
-  const cord = wire ? "<path d='M0 2Q30 9 60 2T120 2' fill='none' stroke='#3d5a45' stroke-width='1.5'/>" : "";
-  const offset = wire ? 0 : 30;
-  const bulb = (x, color) => `<ellipse cx='${x + offset}' cy='9' rx='3' ry='4' fill='${color}'/>`;
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='14'>${cord}${bulb(15, first)}${bulb(75, second)}</svg>`;
+function svgUrl(svg) {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
+// Bir kablo sarkması iki ışık genişliğindedir, çubukla birlikte esner.
+const WIRE = svgUrl(
+  "<svg xmlns='http://www.w3.org/2000/svg' width='90' height='8' viewBox='0 0 90 8' preserveAspectRatio='none'><path d='M0 1Q45 11 90 1' fill='none' stroke='#5b7476' stroke-width='1.2'/></svg>",
+);
+
+const SNOW_CAP = svgUrl(
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 16'><path d='M1 9C1 4 6 2 12 3c5-4 13-3 17 0 6-3 13-3 17 1 6-2 16-1 17 4 0 4-4 4-6 3-2 5-7 4-8 0-4 2-8 1-10-1-2 5-8 5-9 0-4 2-9 2-12 0-2 4-8 3-9 0-4 2-8 2-8-1Z' fill='#f3f6f4'/></svg>",
+);
+
 const CHRISTMAS_CSS = `
 [data-testid="user-widget-link"] { position: relative; overflow: visible !important; }
-#kesit-hat { position: absolute; top: -6px; left: 5px; z-index: 1; line-height: 0; pointer-events: none; transform: rotate(-25deg); transform-origin: 12px 17px; }
+#kesit-hat { position: absolute; top: -8px; left: 6px; z-index: 1; line-height: 0; pointer-events: none; }
 #kesit-hat svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)); }
 .Root__now-playing-bar { position: relative; }
-.Root__now-playing-bar::before, .Root__now-playing-bar::after {
-  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 14px; pointer-events: none;
+#kesit-lights {
+  position: absolute; inset: 0 0 auto; height: 8px; display: flex; pointer-events: none;
+  background: ${WIRE} 0 0 / ${200 / LIGHTS}% 100% repeat-x;
 }
-.Root__now-playing-bar::before { background: ${lights("#ff4b4b", "#ffd23f", true)} repeat-x; animation: kesit-twinkle 2.4s ease-in-out infinite; }
-.Root__now-playing-bar::after { background: ${lights("#35d06a", "#4bb3ff", false)} repeat-x; animation: kesit-twinkle 2.4s ease-in-out -1.2s infinite; }
-html #kesit-marker { background: repeating-linear-gradient(45deg, #ff4b4b 0 5px, #1ed760 5px 10px); }
+#kesit-lights i {
+  position: relative; flex: 1; height: 14px; color: var(--light); opacity: 0.4; transition: opacity 0.4s;
+}
+#kesit-lights i::before, #kesit-lights i::after { content: ""; position: absolute; left: 50%; translate: -50%; }
+#kesit-lights i::before { top: 2px; width: 4px; height: 4px; border-radius: 1px; background: #2b3b3d; }
+#kesit-lights i::after { top: 5px; width: 7px; height: 9px; border-radius: 50%; background: currentColor; }
+#kesit-lights i[data-state="lit"] { opacity: 1; }
+#kesit-lights i[data-state="lit"]::after { box-shadow: 0 1px 8px 1px currentColor; }
+#kesit-lights i[data-state="off"] { opacity: 1; color: #34474a; }
+html #kesit-marker { background: #ffc46b; }
+html #kesit-marker::before, html #kesit-marker::after { background: #ffc46b; }
+.main-coverSlotCollapsed-container::after {
+  content: ""; position: absolute; top: -11%; left: -2%; width: 104%; aspect-ratio: 4; pointer-events: none;
+  background: ${SNOW_CAP} center / contain no-repeat;
+}
 #kesit-snow { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
 #kesit-snow i {
   position: absolute; top: -10px; border-radius: 50%; background: #fff;
   animation: kesit-fall linear infinite;
 }
 @keyframes kesit-fall { to { transform: translate(var(--drift), calc(100vh + 20px)); } }
-@keyframes kesit-twinkle { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) {
   #kesit-snow { display: none; }
-  .Root__now-playing-bar::before, .Root__now-playing-bar::after { animation: none; }
+  #kesit-lights i { transition: none; }
 }
 `;
 
@@ -62,6 +80,38 @@ export function makeSnowflake(random = Math.random) {
   };
 }
 
+// Işık dizisi şarkının tamamıdır: çalınan yer yanar, sırası gelmeyen soluk durur,
+// kesitin dışı ve atlanan yerler sönük kalır.
+export function lightStates(count, segment, duration, position) {
+  return Array.from({ length: count }, (_, i) => {
+    const at = ((i + 0.5) / count) * duration;
+    const inside = (part) => at >= part.start && at < part.end;
+    if (segment && (!inside(segment) || segment.skips?.some(inside))) return "off";
+    return at <= position ? "lit" : "wait";
+  });
+}
+
+export function updateLights(segment, duration, position) {
+  const lights = document.getElementById("kesit-lights");
+  if (!lights) return;
+  lightStates(LIGHTS, segment, duration, position).forEach((state, i) => {
+    const light = lights.children[i];
+    if (light.dataset.state !== state) light.dataset.state = state;
+  });
+}
+
+function buildLights() {
+  const lights = document.createElement("div");
+  lights.id = "kesit-lights";
+  lights.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < LIGHTS; i++) {
+    const light = document.createElement("i");
+    light.style.setProperty("--light", LIGHT_COLORS[i % LIGHT_COLORS.length]);
+    lights.append(light);
+  }
+  return lights;
+}
+
 function buildSnow() {
   const snow = document.createElement("div");
   snow.id = "kesit-snow";
@@ -81,12 +131,14 @@ export function applyChristmas(settings) {
   const on = isChristmasOn(settings);
   const style = document.getElementById("kesit-christmas-style");
   const snow = document.getElementById("kesit-snow");
+  const lights = document.getElementById("kesit-lights");
   let hat = document.getElementById("kesit-hat");
 
   if (!on) {
     style?.remove();
     snow?.remove();
     hat?.remove();
+    lights?.remove();
     return;
   }
 
@@ -107,6 +159,8 @@ export function applyChristmas(settings) {
     }
     profile.append(hat);
   }
+
+  if (!lights) document.querySelector(".Root__now-playing-bar")?.append(buildLights());
 
   if (settings.snow && !snow) document.body.append(buildSnow());
   if (!settings.snow) snow?.remove();

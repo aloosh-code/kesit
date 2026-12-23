@@ -1,9 +1,9 @@
 // Giriş noktası: kesme mantığını, depoyu ve menüyü Spicetify'a bağlar.
 import { applyBackground, coverUrl } from "./background.js";
-import { applyChristmas } from "./christmas.js";
+import { applyChristmas, updateLights } from "./christmas.js";
 import { pickLanguage, setLanguage, t } from "./i18n.js";
 import { showMarker } from "./marker.js";
-import { followPlayback, startPlayback, step, validateSegment } from "./segment.js";
+import { followPlayback, playedRange, resumePlayback, seekingTo, startPlayback, step, validateSegment } from "./segment.js";
 import { createStore } from "./store.js";
 import { buildMenu } from "./ui.js";
 
@@ -40,6 +40,7 @@ function start() {
     const track = getTrack();
     const segment = track && store.getSettings().enabled ? store.getSegment(track.uri) : null;
     showMarker(segment, track?.duration);
+    updateLights(segment, track?.duration, Player.getProgress());
   }
 
   // Spotify çubukları yeniden oluşturursa eklediğimiz parçalar silinir, geri koy.
@@ -56,7 +57,11 @@ function start() {
     getTrack,
     getPosition: () => Player.getProgress(),
     // seek(1) "%100" demek olduğu için çok küçük değerleri sıfıra çek.
-    seek: (ms) => Player.seek(ms <= 1 ? 0 : Math.round(ms)),
+    seek(ms) {
+      const target = ms <= 1 ? 0 : Math.round(ms);
+      playback = seekingTo(target, Date.now());
+      Player.seek(target);
+    },
     play: () => {
       if (!Player.isPlaying()) Player.play();
     },
@@ -69,9 +74,10 @@ function start() {
 
       if (getTrack()?.uri === track.uri) {
         const position = Player.getProgress();
-        const outside = position < result.segment.start || position >= result.segment.end;
-        if (outside && store.getSettings().enabled) Player.seek(result.segment.start);
-        playback = followPlayback(outside ? result.segment.start : position, Date.now());
+        const range = playedRange(result.segment);
+        const outside = position < range.start || position >= range.end;
+        if (outside && store.getSettings().enabled) app.seek(range.start);
+        else playback = followPlayback(position, Date.now());
       }
       refresh();
       Spicetify.showNotification(t("saved"));
@@ -82,6 +88,14 @@ function start() {
       refresh();
       return null;
     },
+    loadBackup(text) {
+      const result = store.importBackup(text);
+      if (result.error) return t(result.error);
+      refresh();
+      Spicetify.showNotification(t("backupLoaded").replace("{count}", result.count));
+      return null;
+    },
+    notify: (text) => Spicetify.showNotification(text),
     changeSettings(changes) {
       if (!store.updateSettings(changes)) return t("storageFull");
       refresh();
@@ -101,10 +115,9 @@ function start() {
     refresh();
   });
 
-  // Duraklatılınca ilerleme bildirimi kesilir. Dönüşte saati yeniden kur,
-  // yoksa duraklamada yapılan elle sarma "çalarak geçildi" sanılır.
+  // Duraklatılınca ilerleme bildirimi kesilir, dönüşte durumu tazele.
   Player.addEventListener("onplaypause", () => {
-    if (playback.phase === "playing") playback = followPlayback(Player.getProgress(), Date.now());
+    playback = resumePlayback(playback, Player.getProgress(), Date.now());
   });
 
   Player.addEventListener("onprogress", (event) => {
@@ -116,6 +129,7 @@ function start() {
     playback = result.state;
     if (result.command?.type === "seek") Player.seek(result.command.to);
     if (result.command?.type === "next") Player.next();
+    if (result.command?.type === "back") Player.back();
   });
 
   refresh();
